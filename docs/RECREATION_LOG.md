@@ -50,5 +50,5 @@ After reviewing 9 user-provided screenshots of the original app's mobile UI, we 
 3. **GitHub Actions CI/CD:**
    - Added [build-installers.yml](../.github/workflows/build-installers.yml) pinned to Flutter `3.50.0` / JDK `21` (`verify` → parallel `build-android`, `build-linux`, `build-windows`, `build-ios`, `build-web` → `release` with `SHA256SUMS.txt` on `v*` tags or `workflow_dispatch`).
    - Pre-flight check caught nonexistent `libstdc++-dev` on Ubuntu 24.04 runners → replaced with `build-essential`.
-   - Verified YAML validity and bash script syntax before committing and pushing tag `v1.0.0`.
+   - First tag run (`52876542614`) failed in `actions/checkout@v4` with `couldn't find remote ref` because `SlimeofEnd/NovelReader-R` uses Git **SHA-256** object format (`mismatched algorithms: client sha1; server sha256`). Upgraded workflow actions to `actions/checkout@v7`, `actions/setup-java@v6`, `actions/upload-artifact@v7`, `actions/download-artifact@v8`, and `softprops/action-gh-release@v3` (SHA-256 & Node 24 native).
 
