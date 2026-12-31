@@ -1,1 +1,88 @@
 # NovelReader-R
+
+A clean-room, offline-first, cross-platform novel, ebook, and read-aloud reader built with **Flutter / Dart** for **Android, iOS, Windows, Linux, and Web**.
+
+> **Clean-Room Notice:** `NovelReader-R` is an original implementation written entirely from scratch based solely on **publicly documented product specifications** (such as `https://arcreaders.app/`, public Google Play and Apple App Store listings, and release notes `v1.0.33`–`v1.2.23`). No proprietary binaries were downloaded, decompiled, or disassembled, and no third-party code, trademarks, ads, telemetry, or copyrighted assets are reused.
+
+---
+
+## Key Features Implemented
+
+- **Unified Library & Organization:** Web novels and imported local books on one shelf, cloth-bound fallback covers, format badges, series stacking (`2 VOL`) + "Find series" auto-grouping, categories (create/rename/hide), filters (`All`, `Web Novels`, `Books`, `Series`, `Reading`, `Completed`, `Uncategorized`), full-text library search, manual drag-to-arrange order, multi-select batch actions, "Pick for me", optional Reading Lamp toggle, Reading History with one-tap restore, and Resume / Listening floating pill.
+- **Offline-First Importers:**
+  - Pure-Dart **EPUB** importer (ZIP + `container.xml` + OPF metadata + NCX TOC + XHTML sanitization + automatic Arabic/Hebrew RTL detection).
+  - **TXT** importer (heading-based chapter splitter + fallback chunking).
+  - Pluggable **Web Novel URL Importer** (`SourceAdapter` registry with Royal Road, Generic HTML, and offline `demo://` feed), plus update merging that never resets your position on completed novels.
+  - Persistent local storage with **no automatic cache eviction**.
+- **Distraction-Free Reader:**
+  - **8 Paper Themes:** `Light`, `Sage`, `Sepia`, `Dark`, `True Black (AMOLED)`, `E-ink`, `System`, and `Custom` colors + 6 accent swatches.
+  - **Typography & Layout:** 4 font styles, `12–36 pt` size, line height, horizontal & vertical margins, drop cap, italic dialogue, RTL directionality, clock/minutes-left status strip.
+  - **4 Reading Modes:** `Scroll`, `Pages`, `Paper Curl`, and wide-screen `Dual Page`, preserving paragraph position when switching modes, plus auto-turn pacing and **Speed Read (RSVP)** word-by-word dialog.
+  - In-book search, chapter list (groups of 100, reverse order), draggable progress scrubber, and chapter notes.
+- **Audio / Read-Aloud & Ambience:**
+  - Cover-tinted Listening player with live word-by-word & paragraph highlighting, `0.75×–2.0×` speed slider, `0–1500 ms` paragraph pause control, voice picker (language/gender filters), **per-character voice mapping by alias** + "Same voice for everyone" toggle.
+  - Sleep timer (up to 12 hours, pausing automatically when paused; or `1–5` chapters).
+  - Ambient soundscape mixer (`Rain`, `Fireplace`, `Soft Piano` + audio ducking toggle).
+- **Annotations, Dictionary, Translation & Spoiler-Free Recap:**
+  - 4-color highlights (`Amber`, `Mint`, `Sky`, `Rose`) + notes, named bookmarks, per-book Markdown Notebook export.
+  - Offline starter dictionary with recursive tap-a-word lookup + Vocabulary flashcards & multiple-choice quiz mini-game.
+  - Per-novel **Term Replacement** engine applied to both display and TTS, with `.txt` (`word=replacement`) import/export.
+  - Pluggable **BYOK Translation** (OpenAI-compatible, Gemini, DeepSeek, Groq, plus offline demo), **Polish** mode, **Bilingual** stacked view, translated title/synopsis toggle, and **manual-only glossary** with locking and multi-select delete.
+  - Strictly spoiler-free **Story so far** recap, Welcome Back card, People & Places tracker, and Q&A grounded exclusively at `<= currentChapterIndex`.
+- **Stats, Gamification & Data Safety:**
+  - Daily goal, streaks, period summary sentences (`Week`, `Month`, `Year`, `All`), daily minutes bar chart, **9 Ranks × 9 Levels**, **55 Achievement Badges**, and **Year in Reading** summary card. Hidden categories are excluded from stats.
+  - Single-file **JSON Backup & Restore** (`Merge` and scope-safe `Replace` — a books-only backup never clears web novels, and API keys are excluded from backups).
+- **Adapter Hub:** Clean interfaces for future native/codec and self-hosted extensions (`PDF/MOBI/DOCX`, `CBZ/CBR/CBT` comics, `M4B/MP3` audiobooks, `OPDS/Calibre/Komga/Kavita` with HTTPS-for-remote validation, `Project Gutenberg`, and `KOReader`/cloud sync).
+
+---
+
+## Documentation & Process Records
+
+- [docs/SPEC.md](docs/SPEC.md) — Clean-room functional specification
+- [docs/FEATURE_PARITY.md](docs/FEATURE_PARITY.md) — 60-item parity matrix with verification status
+- [docs/RECREATION_LOG.md](docs/RECREATION_LOG.md) — Chronological log of research, implementation, verification, and visual QA fixes
+- [SKILL.md](SKILL.md) — Repository architecture, clean-room rules, and feature workflow
+
+---
+
+## Getting Started
+
+```bash
+# Fetch dependencies
+flutter pub get
+
+# Run static analysis & automated tests
+flutter analyze --no-fatal-infos
+flutter test
+
+# Build for Web (verified) or Android / iOS / Windows / Linux
+flutter build web --release
+flutter build apk --debug
+```
+
+### Project Layout
+
+```text
+lib/
+  main.dart                   # Entry point & dynamic Material 3 theme wiring
+  models/                     # Novel, annotations, settings, stats, backup models
+  services/                   # Pure-Dart parsers, importer, TTS, translation, recap, backup, gamification
+  state/app_controller.dart   # Central ChangeNotifier state orchestration
+  theme/app_theme.dart        # 8 paper themes & accent swatches
+  ui/
+    home_shell.dart           # Customizable floating 4–6 tab bar & Resume/Listening pill
+    screens/                  # Library, Detail, Reader, Listening, Notebook/Vocab, Stats, Settings
+    widgets/book_cover.dart   # Cloth-bound cover renderer with series stack
+test/
+  services_test.dart          # 18 unit tests covering services & documented edge cases
+  widget_test.dart            # Integration test traversing core UI flows
+```
+
+---
+
+## Verification Summary
+
+- **Automated tests:** `19/19` passing (unit tests for EPUB/TXT/URL import, update merge safety, term replacement, dictionary, glossary/polish, spoiler-free horizon guarantee, character voice resolution, sleep timer, books-only backup safety, 9×9 ranks, 55 badges, hidden categories, `12pt` font minimum, OPDS security, plus end-to-end widget test).
+- **Web build:** `flutter build web --release` (including WASM dry-run) succeeded.
+- **Android build:** `flutter build apk --debug` succeeded (`build/app/outputs/flutter-apk/app-debug.apk`).
+- **Visual QA:** Inspected all 6 views (`Library`, `Reader` + `Sepia` + `Speed Read`, `Listening`, `Notebook/Flashcards`, `Stats`, `Settings`) in headless Chrome via Flutter Web with zero console errors across two passes; fixed chip contrast, cloth-cover padding, opaque bars, mini-player symmetry, list clearance, and paragraph hover padding for italic quotes.

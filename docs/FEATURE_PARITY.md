@@ -1,0 +1,70 @@
+# Feature Parity Matrix — NovelReader-R vs. Public ArcReader Spec
+
+Status legend:
+- `Verified` — Implemented in original clean-room code and verified via automated unit/widget tests and/or live Flutter Web headless browser inspection.
+- `Adapter Ready` — Clean Dart interface + capability registry entry implemented; external backend/proprietary API or native binary codec intentionally decoupled.
+- `Planned` — Documented from public spec and queued for a later phase.
+- `Excluded (Proprietary)` — Commercial monetization/ads/telemetry or proprietary backend servers intentionally not replicated.
+
+| # | Domain | Feature (Public Spec Ref) | Status | Verification Method | Notes |
+|---|---|---|---|---|---|
+| 1 | Library | Unified shelf (Web Novels + Books) | Verified | Widget test + Browser QA | Cloth-bound fallback covers & format badges |
+| 2 | Library | Filter chips (`All`, `Web Novels`, `Books`, `Series`, `Reading`, `Completed`, `Uncategorized`) | Verified | Widget test + Browser QA | Tested Books filter & categories |
+| 3 | Library | Categories (create, rename, reorder, hide, default startup category) | Verified | AppController + Settings UI | Hidden categories excluded from default shelf & stats |
+| 4 | Library | Series stacking + Find series auto-grouping | Verified | Browser QA + AppController | `2 VOL` stacked silhouette + volume picker sheet |
+| 5 | Library | Sort & manual arrange shelf order | Verified | AppController + `onReorderItem` sheet | Manual/Recent/Title/Progress sorts |
+| 6 | Library | Multi-select batch delete / categorize + Undo delete | Verified | AppController + UI | Long-press activates multi-select |
+| 7 | Library | Library-wide search (title, author, tags, chapters) | Verified | LibraryScreen search bar | Full-text search across chapter bodies |
+| 8 | Library | "Pick for me" random selector | Verified | AppController + Library die button | Prefers unread/in-progress titles |
+| 9 | Library | Resume Reading floating pill | Verified | Browser QA | Switches dynamically to mini-player while TTS plays |
+| 10 | Library | Reading History + restore removed novel at last position | Verified | AppController + History sheet | Soft-remove preserves chapter & paragraph index |
+| 11 | Library | Optional Reading Lamp daily glow toggle | Verified | Widget test + Browser QA | Toggleable visibility in Settings |
+| 12 | Import | Paste web novel URL (`SourceAdapter` registry + HTML extractor) | Verified | Unit test (`demo://`) | Royal Road + Generic HTML + offline Demo adapter |
+| 13 | Import | Offline persistent chapter storage (no 100 MB eviction) | Verified | StorageService + AppBackup | Addresses documented v1.2.18 feedback |
+| 14 | Import | Check updates without resetting completed novel place | Verified | Unit test | `mergeUpdatedChapters` preserves position & status |
+| 15 | Import | Pure-Dart EPUB importer (OPF/NCX/NAV/XHTML) | Verified | Unit test (synthetic EPUB bytes) | Cross-platform incl. Web; detects Arabic RTL |
+| 16 | Import | TXT importer with automatic chapter splitting | Verified | Unit test | Heading regex + fixed-chunk fallback |
+| 17 | Import | Re-import book keeping place/notes/bookmarks | Verified | AppController `reimportBook` | Keeps annotations and clamps chapter index |
+| 18 | Import | PDF / MOBI / DOCX importers | Planned | Adapter Hub registry | Queued behind unified importer contract |
+| 19 | Media | Comics (CBZ/CBR/CBT, manga RTL, webtoon scroll, dual-page) | Adapter Ready | Adapter Hub registry | Interface spec documented in `extension_adapters.dart` |
+| 20 | Media | Audiobooks (M4B/MP3 chapter player) | Adapter Ready | Adapter Hub registry | Shares sleep timer & ambience concepts |
+| 21 | Media | OPDS / Calibre / Komga / Kavita / Project Gutenberg | Adapter Ready | Unit test (`isAllowedOpdsEndpoint`) | Allows `http://` only on private LAN/localhost |
+| 22 | Reader | Themes (`Light`, `Sage`, `Sepia`, `Dark`, `True Black AMOLED`, `E-ink`, `Custom`, `System`) | Verified | Browser QA (`Dark` ↔ `Sepia`) | Fixed Sepia selected-chip contrast after QA |
+| 23 | Reader | Typography (fonts, `12–36pt`, line spacing, horiz/vert margins, drop cap, italic dialogue) | Verified | Unit + Widget test + Browser QA | Enforces `12pt` minimum (matches v1.2.17) |
+| 24 | Reader | Continuous Scroll + configurable tap scroll step | Verified | Widget test + Browser QA | Live progress persistence |
+| 25 | Reader | Paginated Slide + live "min left" + auto-turn | Verified | ReaderScreen | Auto-turn timer in paged modes |
+| 26 | Reader | Paper Curl transition mode | Verified | ReaderScreen | 3D perspective `rotateY` turn transform |
+| 27 | Reader | Dual-page layout on wide screens | Verified | ReaderScreen | Auto-engages when width ≥ 720 px |
+| 28 | Reader | Seamless Scroll ↔ Pages position preservation | Verified | ReaderScreen | Maps paragraph index across modes |
+| 29 | Reader | Speed Read (RSVP word-by-word) | Verified | Browser QA | Verified live modal with WPM slider (`120–900`) |
+| 30 | Reader | RTL chapter direction & alignment | Verified | Unit test + Browser QA | Arabic starter book renders RTL on shelf & reader |
+| 31 | Reader | Clock/progress strip + hide chapter/page header | Verified | Browser QA | Toggleable in Display sheet |
+| 32 | Reader | In-book full-text search | Verified | ReaderScreen | Jumps straight to matching chapter/paragraph |
+| 33 | Reader | Chapter list (groups of 100, reverse order, mark read/unread) | Verified | NovelDetailScreen | Tested Contents view in widget test |
+| 34 | Reader | Draggable progress scrubber | Verified | Browser QA | Top/bottom bars made opaque after QA |
+| 35 | Reader | Customizable reader toolbar (show/hide/reorder) | Planned | Settings model ready | Next polish iteration |
+| 36 | Audio | Pluggable TTS engine (`0.75×–2.0×`, word & paragraph highlight) | Verified | Unit test + Browser QA | Deterministic timing engine; native hooks pluggable |
+| 37 | Audio | Configurable paragraph pause duration | Verified | Browser QA (`350ms` slider) | `0–1500ms` slider in Listening player |
+| 38 | Audio | Sleep timer (minutes up to 12h, pauses when paused; or 1–5 chapters) | Verified | Unit test | Verified chapter-count expiry & pause behavior |
+| 39 | Audio | Voice browser (language/gender filter) + per-character voice map | Verified | Unit test | Alias matching + "Same voice for everyone" toggle |
+| 40 | Audio | Dedicated cover-tinted Listening player screen | Verified | Browser QA | Gradient backdrop, word highlight, sliders, controls |
+| 41 | Audio | Ambient sound mixer (Rain, Fireplace, Soft Piano + audio ducking) | Verified | ListeningScreen mixer sheet | Independent sliders + ducking toggle |
+| 42 | Annotations | 4-color highlights (`Amber`, `Mint`, `Sky`, `Rose`) + notes | Verified | Browser QA | Fixed italic closing-quote padding after QA |
+| 43 | Annotations | Chapter-level notes | Verified | ReaderScreen | Accessible from Reader top bar |
+| 44 | Annotations | Named bookmarks | Verified | AppController + Notebook tab | Shows chapter & preview snippet |
+| 45 | Annotations | Per-book Notebook view + Markdown export | Verified | Browser QA + AppController | Clipboard `.md` export in Novel Detail |
+| 46 | Language | Tap-to-define dictionary + recursive definition lookup | Verified | Unit test | Built-in offline lexicon + optional HTTP adapter |
+| 47 | Language | Vocabulary flashcards (flip review) + quiz mini-game | Verified | Widget test + Browser QA | Added bottom padding clearance after QA |
+| 48 | Language | Character tracker (notes, aliases, gender `he`/`she`/`they`, voice) | Verified | Unit test + Detail sheet | Multiple aliases resolve to one profile/voice |
+| 49 | Language | Per-novel Term Replacement + `.txt` (`word=replacement`) import/export | Verified | Unit test | Applied to both display text AND TTS |
+| 50 | Language | Translation providers (BYOK OpenAI/Gemini/DeepSeek/Groq) + Polish + Bilingual + Glossary (manual-only & multi-select delete) | Verified | Unit test + Settings UI | Addresses documented community glossary feedback |
+| 51 | AI Recap | "Story so far" spoiler-free recap, Welcome Back card & People/Places | Verified | Unit test | Zero future-chapter leakage verified (`SECRET_FUTURE_TOKEN`) |
+| 52 | Stats | Reading stats (time, words, chapters, summary sentences, daily goal, streak) | Verified | Browser QA + Unit test | Hidden categories excluded |
+| 53 | Stats | 9 Ranks × 9 Levels (81 tiers) | Verified | Unit test + Browser QA | `II · LVL 3 Reader` rendered live |
+| 54 | Stats | 55 Achievement badges | Verified | Unit test + Browser QA | Verified exact count `55` (`25 / 55` unlocked in sample) |
+| 55 | Stats | Year in Reading shareable card | Verified | StatsScreen dialog | Archetype, top title, streak, metrics |
+| 56 | Data | Backup & Restore JSON (`Merge` / `Replace`, books-only safety) | Verified | Unit test | Books-only Replace preserves web novels; API keys excluded |
+| 57 | Sync | Cloud Account Sync & KOReader Sync | Adapter Ready | Adapter Hub registry | Optional interface; zero account required |
+| 58 | UI | Customizable floating tab bar (`4`, `5`, or `6` tabs) + Accent color | Verified | Browser QA | Opaque pill bar + symmetric mini-player after QA |
+| 59 | Social | Lamp circles, Community chat, Global Leaderboard | Excluded (Proprietary) | N/A | Requires proprietary central backend |
+| 60 | Monetization | Ads, Coins, Pro/VIP subscriptions, telemetry | Excluded (Proprietary) | N/A | Clean-room app is ad-free & private |
