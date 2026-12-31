@@ -550,6 +550,36 @@ class AppController extends ChangeNotifier {
     return fetched;
   }
 
+  /// Extracts readable chapter paragraphs from live WebView-rendered HTML and
+  /// saves them offline on [chapterIndex]. Returns `null` if no prose matched.
+  Chapter? saveRenderedChapterHtml(
+    String novelId,
+    int chapterIndex,
+    String html, {
+    String? sourceUrl,
+  }) {
+    final novel = novelById(novelId);
+    if (novel == null || chapterIndex < 0 || chapterIndex >= novel.chapters.length) {
+      return null;
+    }
+    final existing = novel.chapters[chapterIndex];
+    final effectiveUrl = sourceUrl ?? existing.sourceUrl ?? novel.sourceUrl ?? 'https://example.org';
+    final uri = Uri.tryParse(effectiveUrl) ?? Uri.parse('https://example.org');
+    final paragraphs = _webImporter.parseChapterHtml(html, uri);
+    if (paragraphs.isEmpty) return null;
+
+    final updated = existing.copyWith(
+      paragraphs: paragraphs,
+      isDownloaded: true,
+      sourceUrl: existing.sourceUrl ?? sourceUrl,
+      updatedAt: DateTime.now(),
+    );
+    final updatedChapters = List<Chapter>.from(novel.chapters);
+    updatedChapters[chapterIndex] = updated;
+    updateNovel(novel.copyWith(chapters: updatedChapters));
+    return updated;
+  }
+
   /// Downloads pending web novel chapters sequentially with a polite delay.
   Future<({int downloaded, int failed, String? lastError})> downloadChaptersBatch(
     String novelId, {

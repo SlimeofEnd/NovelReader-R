@@ -1032,4 +1032,129 @@ No stars broke through.
       expect(kaku.novel.chapters.first.title, 'Ep 1: First Sail');
     });
   });
+
+  group('Phase 17: Chapter prose extraction & rendered HTML save', () {
+    test('extracts prose from #chr-content, .cha-words, and unknown containers via Readability scoring', () {
+      final importer = WebNovelImporter();
+
+      const chrHtml = '''
+        <html><body>
+          <div class="nav"><a href="/prev">Prev</a><a href="/next">Next</a></div>
+          <div id="chr-content">
+            <p>The harbor fog parted slowly as the brass bell echoed across the quiet pier.</p>
+            <p>Lina adjusted her lantern and checked the tide marks etched into the seawall.</p>
+          </div>
+          <div class="comments"><p>First comment on this chapter!</p></div>
+        </body></html>
+      ''';
+      final chrParas = importer.parseChapterHtml(
+        chrHtml,
+        Uri.parse('https://example-novels.org/book/ch-1'),
+      );
+      expect(chrParas.length, 2);
+      expect(chrParas.first, contains('harbor fog parted'));
+
+      const chaHtml = '''
+        <html><body>
+          <div class="cha-words">
+            <p>Three delicate rings turned inside the cedar box without a single gear clicking.</p>
+            <p>"Keep the lamp steady," whispered the apprentice from the doorway.</p>
+          </div>
+        </body></html>
+      ''';
+      final chaParas = importer.parseChapterHtml(
+        chaHtml,
+        Uri.parse('https://example-novels.org/book/ch-2'),
+      );
+      expect(chaParas.length, 2);
+      expect(chaParas.first, contains('Three delicate rings'));
+
+      // Unknown site wrapper class: link-heavy nav and comment blocks must lose to prose block.
+      const unknownHtml = '''
+        <html><body>
+          <div class="link-cloud">
+            <a href="/1">Chapter 1 link text that is fairly long to mimic navigation spam</a>
+            <a href="/2">Chapter 2 link text that is fairly long to mimic navigation spam</a>
+            <a href="/3">Chapter 3 link text that is fairly long to mimic navigation spam</a>
+            <a href="/4">Chapter 4 link text that is fairly long to mimic navigation spam</a>
+          </div>
+          <div class="custom-reader-shell-x9">
+            <p>Beyond the basalt arch lay a terraced orchard warmed by copper steam pipes, humming softly in the winter rain.</p>
+            <p>Rows of glass panes trapped the scent of bitter oranges while lanterns swung gently above the narrow stone walkway.</p>
+            <p>The caretaker paused beside the old valve wheel, listening carefully to the steady heartbeat of the hillside boiler.</p>
+          </div>
+          <div class="comment-section">
+            <p>Great chapter, thanks for updating so quickly this week, can't wait for the next installment!</p>
+            <p>Totally agree with you, the atmosphere in the orchard scene felt really vivid and peaceful.</p>
+          </div>
+        </body></html>
+      ''';
+      final unknownParas = importer.parseChapterHtml(
+        unknownHtml,
+        Uri.parse('https://unknown-fiction.example/read/42'),
+      );
+      expect(unknownParas.length, 3);
+      expect(unknownParas.first, contains('terraced orchard'));
+      expect(unknownParas.join(' '), isNot(contains('navigation spam')));
+      expect(unknownParas.join(' '), isNot(contains('thanks for updating')));
+
+      // Dedicated adapter fallback: if royalroad.com HTML lacks expected selector, generic scorer rescues it.
+      final rrFallback = importer.parseChapterHtml(
+        unknownHtml,
+        Uri.parse('https://www.royalroad.com/fiction/1/x/chapter/2/y'),
+      );
+      expect(rrFallback.length, 3);
+      expect(rrFallback.first, contains('terraced orchard'));
+    });
+
+    test('AppController.saveRenderedChapterHtml persists extracted text and ignores empty pages', () async {
+      final controller = AppController(
+        storage: StorageService(backend: InMemoryStorageBackend()),
+      );
+      await controller.init();
+      controller.addImportedNovel(
+        Novel(
+          id: 'online-novel-1',
+          title: 'Online Test Book',
+          author: 'Author',
+          synopsis: 'Synopsis',
+          sourceKind: SourceKind.webNovel,
+          sourceUrl: 'https://example-novels.org/book',
+          chapters: const [
+            Chapter(
+              id: 'c0',
+              index: 0,
+              title: 'Chapter 1',
+              paragraphs: [],
+              sourceUrl: 'https://example-novels.org/book/ch-1',
+              isDownloaded: false,
+            ),
+          ],
+        ),
+      );
+
+      final empty = controller.saveRenderedChapterHtml(
+        'online-novel-1',
+        0,
+        '<html><body><nav><a href="/">Home</a></nav></body></html>',
+      );
+      expect(empty, isNull);
+
+      final saved = controller.saveRenderedChapterHtml(
+        'online-novel-1',
+        0,
+        '''<html><body><div id="chr-content">
+          <p>Morning light spilled across the archive desk, illuminating rows of brass astrolabes and damp sea charts.</p>
+          <p>Every needle pointed southwest toward the forgotten lighthouse beyond the reef.</p>
+        </div></body></html>''',
+      );
+      expect(saved, isNotNull);
+      expect(saved!.isDownloaded, isTrue);
+      expect(saved.paragraphs.length, 2);
+      expect(
+        controller.novelById('online-novel-1')!.chapters.first.paragraphs.first,
+        contains('Morning light spilled'),
+      );
+    });
+  });
 }

@@ -9,6 +9,8 @@ import '../../models/novel.dart';
 import '../../models/settings.dart';
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
+import '../widgets/webview_html_loader.dart';
+import 'in_app_browser_screen.dart';
 import 'listening_screen.dart';
 
 class ReaderScreen extends StatefulWidget {
@@ -38,6 +40,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
   bool _translatingPara = false;
   bool _fetchingChapter = false;
   String? _fetchError;
+  String? _webFallbackUrl;
+  int? _webFallbackChIdx;
 
   @override
   void initState() {
@@ -61,10 +65,13 @@ class _ReaderScreenState extends State<ReaderScreen> {
         (ch.sourceUrl!.startsWith('http://') ||
             ch.sourceUrl!.startsWith('https://'));
     if (!hasRemote) {
-      if (mounted && (_fetchingChapter || _fetchError != null)) {
+      if (mounted &&
+          (_fetchingChapter || _fetchError != null || _webFallbackUrl != null)) {
         setState(() {
           _fetchingChapter = false;
           _fetchError = null;
+          _webFallbackUrl = null;
+          _webFallbackChIdx = null;
         });
       }
       return;
@@ -75,14 +82,25 @@ class _ReaderScreenState extends State<ReaderScreen> {
       setState(() {
         _fetchingChapter = true;
         _fetchError = null;
+        _webFallbackUrl = null;
+        _webFallbackChIdx = null;
       });
     }
     try {
-      await widget.controller.fetchChapterIfNeeded(
+      final fetched = await widget.controller.fetchChapterIfNeeded(
         widget.novelId,
         chIdx,
         force: force,
       );
+      if (fetched.paragraphs.isEmpty && supportsEmbeddedWebView) {
+        if (mounted && _currentChapterIndex == chIdx) {
+          setState(() {
+            _webFallbackUrl = ch.sourceUrl;
+            _webFallbackChIdx = chIdx;
+          });
+        }
+        return;
+      }
       if (mounted && _currentChapterIndex == chIdx) {
         setState(() {
           _fetchingChapter = false;
@@ -90,6 +108,16 @@ class _ReaderScreenState extends State<ReaderScreen> {
         });
       }
     } catch (e) {
+      if (supportsEmbeddedWebView && mounted && _currentChapterIndex == chIdx) {
+        // Direct HTTP blocked (e.g. Cloudflare/JS/cookies) -> try real WebView!
+        setState(() {
+          _fetchingChapter = true;
+          _fetchError = null;
+          _webFallbackUrl = ch.sourceUrl;
+          _webFallbackChIdx = chIdx;
+        });
+        return;
+      }
       if (mounted && _currentChapterIndex == chIdx) {
         setState(() {
           _fetchingChapter = false;
@@ -1092,6 +1120,37 @@ class _ReaderScreenState extends State<ReaderScreen> {
             body: SafeArea(
               child: Stack(
                 children: [
+                  if (_webFallbackUrl != null && _webFallbackChIdx != null)
+                    WebViewHtmlLoader(
+                      url: _webFallbackUrl!,
+                      onHtmlReady: (resolvedUrl, html) {
+                        final targetCh = _webFallbackChIdx!;
+                        final saved = widget.controller.saveRenderedChapterHtml(
+                          widget.novelId,
+                          targetCh,
+                          html,
+                          sourceUrl: resolvedUrl,
+                        );
+                        if (!mounted) return;
+                        setState(() {
+                          _webFallbackUrl = null;
+                          _webFallbackChIdx = null;
+                          _fetchingChapter = false;
+                          _fetchError = saved == null
+                              ? 'The page loaded in the browser, but no readable chapter paragraphs were detected. Tap Open in browser to read or save it manually.'
+                              : null;
+                        });
+                      },
+                      onError: (msg) {
+                        if (!mounted) return;
+                        setState(() {
+                          _webFallbackUrl = null;
+                          _webFallbackChIdx = null;
+                          _fetchingChapter = false;
+                          _fetchError = msg;
+                        });
+                      },
+                    ),
                   // Main reading canvas
                   Column(
                     children: [
@@ -1140,7 +1199,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                     ),
                                     const SizedBox(height: 14),
                                     Text(
-                                      'Fetching ${chapter.title}...',
+                                      _webFallbackUrl != null
+                                          ? 'Rendering ${chapter.title} in browser...'
+                                          : 'Fetching ${chapter.title}...',
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
                                         color: palette.mutedText,
@@ -1199,6 +1260,47 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                                 ),
                                                 label: const Text('Retry'),
                                               ),
+                                              if (chapter.sourceUrl != null &&
+                                                  chapter.sourceUrl!.startsWith('http'))
+                                                OutlinedButton.icon(
+                                                  onPressed: () async {
+                                                    await Navigator.of(context).push(
+                                                      MaterialPageRoute(
+                                                        builder: (_) =>
+                                                            InAppBrowserScreen(
+                                                          controller:
+                                                              widget.controller,
+                                                          initialUrl:
+                                                              chapter.sourceUrl!,
+                                                          sourceName:
+                                                              novel.sourceName,
+                                                          saveToNovelId:
+                                                              novel.id,
+                                                          saveToChapterIndex:
+                                                              chIdx,
+                                                        ),
+                                                      ),
+                                                    );
+                                                    if (!mounted) return;
+                                                    final fresh = widget.controller
+                                                        .novelById(novel.id)
+                                                        ?.chapters[chIdx];
+                                                    if (fresh != null &&
+                                                        fresh.paragraphs.isNotEmpty) {
+                                                      setState(() {
+                                                        _fetchError = null;
+                                                        _fetchingChapter = false;
+                                                      });
+                                                    }
+                                                  },
+                                                  icon: const Icon(
+                                                    Icons.open_in_browser_rounded,
+                                                    size: 17,
+                                                  ),
+                                                  label: const Text(
+                                                    'Open in browser',
+                                                  ),
+                                                ),
                                               if (chIdx + 1 < novel.chapters.length)
                                                 OutlinedButton(
                                                   onPressed: () =>

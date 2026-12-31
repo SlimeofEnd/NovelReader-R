@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -13,6 +12,7 @@ import '../../services/html_utils.dart';
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/book_cover.dart';
+import '../widgets/webview_html_loader.dart';
 import 'reader_screen.dart';
 
 class _CatalogNovelItem {
@@ -85,6 +85,7 @@ class _BrowserPageState {
     this.detectedNovel,
     this.paragraphs = const [],
     this.links = const [],
+    this.rawHtml,
     this.errorMessage,
   });
 
@@ -95,6 +96,7 @@ class _BrowserPageState {
   final Novel? detectedNovel;
   final List<String> paragraphs;
   final List<_ParsedLink> links;
+  final String? rawHtml;
   final String? errorMessage;
 }
 
@@ -107,11 +109,15 @@ class InAppBrowserScreen extends StatefulWidget {
     required this.controller,
     required this.initialUrl,
     this.sourceName,
+    this.saveToNovelId,
+    this.saveToChapterIndex,
   });
 
   final AppController controller;
   final String initialUrl;
   final String? sourceName;
+  final String? saveToNovelId;
+  final int? saveToChapterIndex;
 
   @override
   State<InAppBrowserScreen> createState() => _InAppBrowserScreenState();
@@ -244,12 +250,13 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
   bool _canWebBack = false;
   bool _canWebForward = false;
   String _liveWebUrl = '';
+  bool _savingChapter = false;
   WebViewController? _webViewCtrl;
 
-  static bool get _supportsEmbeddedWebView =>
-      !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.android ||
-          defaultTargetPlatform == TargetPlatform.iOS);
+  bool get _isSavingChapter =>
+      widget.saveToNovelId != null && widget.saveToChapterIndex != null;
+
+  static bool get _supportsEmbeddedWebView => supportsEmbeddedWebView;
 
   String get _currentUrl => _showingWebView && _liveWebUrl.isNotEmpty
       ? _liveWebUrl
@@ -342,10 +349,7 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
     return ctrl;
   }
 
-  /// Reads the live rendered DOM from the embedded WebView and feeds it into
-  /// our shared [WebNovelImporter.parseHtmlEntry] extractor so JS-rendered
-  /// pages, search results, and multi-chapter TOCs are detected accurately.
-  Future<Novel?> _inspectCurrentWebViewDom() async {
+  Future<({String url, String html})?> _captureWebViewHtml() async {
     final ctrl = _webViewCtrl;
     if (ctrl == null || !_showingWebView) return null;
     try {
@@ -359,26 +363,107 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
         })();''',
       );
       if (raw is! String && raw.toString().isEmpty) return null;
-      var payloadStr = raw.toString();
+      final payloadStr = raw.toString();
       // Android WebView returns a JSON-encoded string literal; decode twice if needed.
       dynamic decoded = jsonDecode(payloadStr);
       if (decoded is String) decoded = jsonDecode(decoded);
       if (decoded is! Map<String, dynamic>) return null;
       final urlStr = (decoded['url'] as String? ?? _liveWebUrl).trim();
-      final html = (decoded['html'] as String? ?? '');
-      final uri = Uri.tryParse(urlStr);
-      if (uri == null || html.isEmpty) return null;
-
-      final parsed = _parseHtmlPage(html, uri);
-      if (!mounted) return parsed.detectedNovel;
-      setState(() {
-        _liveWebUrl = urlStr;
-        if (!_editingUrl) _urlCtrl.text = urlStr;
-        _pushPage(parsed);
-      });
-      return parsed.detectedNovel;
+      final html = decoded['html'] as String? ?? '';
+      if (html.isEmpty) return null;
+      return (url: urlStr, html: html);
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Reads the live rendered DOM from the embedded WebView and feeds it into
+  /// our shared [WebNovelImporter.parseHtmlEntry] extractor so JS-rendered
+  /// pages, search results, and multi-chapter TOCs are detected accurately.
+  Future<Novel?> _inspectCurrentWebViewDom() async {
+    final snap = await _captureWebViewHtml();
+    if (snap == null) return null;
+    final uri = Uri.tryParse(snap.url);
+    if (uri == null) return null;
+
+    final parsed = _parseHtmlPage(snap.html, uri);
+    if (!mounted) return parsed.detectedNovel;
+    setState(() {
+      _liveWebUrl = snap.url;
+      if (!_editingUrl) _urlCtrl.text = snap.url;
+      _pushPage(parsed);
+    });
+    return parsed.detectedNovel;
+  }
+
+  Future<void> _saveCurrentPageAsChapter() async {
+    final novelId = widget.saveToNovelId;
+    final chIdx = widget.saveToChapterIndex;
+    if (novelId == null || chIdx == null || _savingChapter) return;
+    setState(() => _savingChapter = true);
+    try {
+      var targetUrl = _currentUrl;
+      String? html;
+      if (_showingWebView) {
+        final snap = await _captureWebViewHtml();
+        if (snap != null) {
+          targetUrl = snap.url;
+          html = snap.html;
+        }
+      } else {
+        html = _currentPage?.rawHtml;
+      }
+
+      if ((html == null || html.isEmpty) &&
+          (targetUrl.startsWith('http://') ||
+              targetUrl.startsWith('https://'))) {
+        final uri = Uri.tryParse(targetUrl);
+        if (uri != null) {
+          final resp = await http
+              .get(uri, headers: HtmlUtils.defaultHeaders)
+              .timeout(const Duration(seconds: 12));
+          html = HtmlUtils.decodeResponseBody(resp);
+        }
+      }
+
+      if (!mounted) return;
+      if (html == null || html.isEmpty) {
+        _showBrowserSnackBar(
+          'Page content is still loading. Wait for the chapter text, then tap Save chapter.',
+        );
+        return;
+      }
+      if (HtmlUtils.looksLikeChallengePage(200, html)) {
+        _showBrowserSnackBar(
+          'This page is still showing a verification check. Wait until the chapter text is visible, then try again.',
+        );
+        return;
+      }
+      final saved = widget.controller.saveRenderedChapterHtml(
+        novelId,
+        chIdx,
+        html,
+        sourceUrl: targetUrl,
+      );
+      if (saved == null || saved.paragraphs.isEmpty) {
+        _showBrowserSnackBar(
+          'Could not find chapter prose on this page. Navigate to the chapter text first.',
+        );
+        return;
+      }
+      final nav = Navigator.of(context);
+      _showBrowserSnackBar(
+        'Saved ${saved.wordCount} words to Ch. ${chIdx + 1}.',
+      );
+      nav.pop(true);
+    } catch (_) {
+      if (mounted) {
+        _showBrowserSnackBar(
+          'Could not extract chapter text from this page.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingChapter = false);
     }
   }
 
@@ -619,6 +704,7 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
       detectedNovel: detected,
       paragraphs: paragraphs,
       links: links,
+      rawHtml: html,
     );
   }
 
@@ -1787,40 +1873,57 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
                             ),
                             elevation: 6,
                           ),
-                          onPressed: () async {
-                            if (isNovelDetail) {
-                              if (_showingWebView) {
-                                await _inspectCurrentWebViewDom();
-                              }
-                              if (!mounted) return;
-                              _showAddNovelSheet(palette);
-                            } else {
-                              final added = widget.controller
-                                  .toggleOrAddFavoriteSource(
-                                url: _currentUrl,
-                                name: _resolvedSourceName,
-                              );
-                              _showBrowserSnackBar(
-                                added
-                                    ? 'Added $_resolvedSourceName to Top picks.'
-                                    : 'Removed $_resolvedSourceName from Top picks.',
-                              );
-                            }
-                          },
-                          icon: Icon(
-                            isNovelDetail
-                                ? Icons.library_add_rounded
-                                : (isFav
-                                    ? Icons.star_rounded
-                                    : Icons.star_outline_rounded),
-                            size: 19,
-                          ),
+                          onPressed: _isSavingChapter
+                              ? (_savingChapter
+                                  ? null
+                                  : () => unawaited(_saveCurrentPageAsChapter()))
+                              : () async {
+                                  if (isNovelDetail) {
+                                    if (_showingWebView) {
+                                      await _inspectCurrentWebViewDom();
+                                    }
+                                    if (!mounted) return;
+                                    _showAddNovelSheet(palette);
+                                  } else {
+                                    final added = widget.controller
+                                        .toggleOrAddFavoriteSource(
+                                      url: _currentUrl,
+                                      name: _resolvedSourceName,
+                                    );
+                                    _showBrowserSnackBar(
+                                      added
+                                          ? 'Added $_resolvedSourceName to Top picks.'
+                                          : 'Removed $_resolvedSourceName from Top picks.',
+                                    );
+                                  }
+                                },
+                          icon: _isSavingChapter && _savingChapter
+                              ? SizedBox(
+                                  width: 17,
+                                  height: 17,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: darkOnAccent,
+                                  ),
+                                )
+                              : Icon(
+                                  _isSavingChapter
+                                      ? Icons.save_alt_rounded
+                                      : (isNovelDetail
+                                          ? Icons.library_add_rounded
+                                          : (isFav
+                                              ? Icons.star_rounded
+                                              : Icons.star_outline_rounded)),
+                                  size: 19,
+                                ),
                           label: Text(
-                            isNovelDetail
-                                ? 'Add to Library'
-                                : (isFav
-                                    ? 'Favorited source'
-                                    : 'Add to favorite source'),
+                            _isSavingChapter
+                                ? (_savingChapter ? 'Saving...' : 'Save chapter')
+                                : (isNovelDetail
+                                    ? 'Add to Library'
+                                    : (isFav
+                                        ? 'Favorited source'
+                                        : 'Add to favorite source')),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(

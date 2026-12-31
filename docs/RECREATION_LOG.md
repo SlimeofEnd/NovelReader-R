@@ -193,3 +193,26 @@ User reported that website scraping and searching features were not working at a
    - Upgraded `KakuyomuAdapter` to parse Next.js `__NEXT_DATA__` Apollo state for accurate title, author, synopsis, and episode TOCs.
 - **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings), `flutter test` (**28/28 passed**, including `MockClient` tests for Gutendex, Syosetu API, Standard Ebooks HTML/EPUB, Gutenberg EPUB, Kakuyomu `__NEXT_DATA__`, and site search URLs), and `flutter build web --release` (WASM dry-run OK).
 
+---
+
+## Phase 17 — Chapter Content Extraction Fallback & Novel Detail / More Menu UI Rebuild (2026-12-31)
+
+User provided 3 reference screenshots showing the original book detail screen (`1ke89z.jpg`), `...` More Menu modal bottom sheet (`893b6t.jpg`), and library view (`06aoug.jpg` — already matched), and reported that imported web novels showed chapter counts without loading chapter text.
+
+### Root Cause of Empty Chapter Text
+- `InAppBrowserScreen` used the real Android/iOS `WebViewWidget` to inspect rendered DOMs and extract TOCs, whereas `ReaderScreen` / `AppController.fetchChapterIfNeeded` only used bare `http.Client.get(uri)` (which fails with HTTP 403 or empty JS shells on those exact sites).
+- `GenericHtmlSourceAdapter._extractMainContentFragment` only matched a small set of selectors and lacked a Readability-style fallback for unknown wrappers or site redesigns.
+
+### Changes Implemented
+1. **Multi-selector + Readability prose-density chapter extractor ([web_novel_importer.dart](../lib/services/web_novel_importer.dart)):**
+   - Expanded `_extractMainContentFragment` to 34 real-world chapter containers (including `#chr-content`, `.chr-c`, `#chapter-c`, `.cha-words`, `.cha-content`, `#showtxt`, `[itemprop="articleBody"]`, etc.), picking the highest-prose match.
+   - Added `_extractBestProseContainer(html)` scoring up to 120 `div`/`section`/`article` blocks by prose length minus link density (skipping `comment`, `sidebar`, `menu`, `footer`, `navbar`, `breadcrumb`, rejecting link density `> 0.35`).
+   - Exposed `WebNovelImporter.parseChapterHtml(html, uri)` with automatic fallback to `GenericHtmlSourceAdapter` when a site-specific adapter returns empty paragraphs.
+2. **Automatic WebView chapter fallback + manual `Save chapter` mode ([webview_html_loader.dart](../lib/ui/widgets/webview_html_loader.dart), [reader_screen.dart](../lib/ui/screens/reader_screen.dart), [in_app_browser_screen.dart](../lib/ui/screens/in_app_browser_screen.dart), [app_controller.dart](../lib/state/app_controller.dart)):**
+   - Added `WebViewHtmlLoader` (`Positioned(-2, -2, 1×1)` + `IgnorePointer` + `Opacity(0.01)` so Android WebView actually creates a surface and executes JS) with 4-attempt hydration retry and `HtmlUtils.looksLikeChallengePage` checks.
+   - Added `AppController.saveRenderedChapterHtml(...)` and wired `ReaderScreen._ensureChapterLoaded` to mount `WebViewHtmlLoader` automatically on Android/iOS when HTTP returns empty/blocked content.
+   - Added `saveToNovelId` / `saveToChapterIndex` + `Save chapter` CTA to `InAppBrowserScreen` (plus `rawHtml` capture in HTTP mode) so users can also manually open a chapter page and tap `Save chapter` after reviewing it (zero anti-bot bypasses).
+3. **`NovelDetailScreen` & `...` More Menu recreation ([novel_detail_screen.dart](../lib/ui/screens/novel_detail_screen.dart)):**
+   - Rebuilt `NovelDetailScreen` with blurred cover backdrop, floating circular top bar (back, Story so far, chapter search modal, share/copy link, more), cover + serif title + author + `Set status` pill picker, 3-column `CHAPTERS | READ | STATUS` bar, `Story tools` / `Source` pills (clean-room replacement for central `Discussions`), expandable italic serif synopsis with `Show more`/`Show less`, `Chapters · N` with `Go to ch. X` / sort / refresh, `Ch 1 - 100` range accordion + `All`/`Unread`/`Read`/`Saved` filter dropdown, and floating `Listen | Continue Ch.X | Download` bottom bar.
+   - Rebuilt the `...` More Menu modal bottom sheet with drag handle, top 2-column `Bookmarks` + `Notebook` bento cards, grouped card 1 (`Edit details`, `Term replacement`, `Translate title & chapter list` switch, `Open source page` w/ domain subtitle), grouped card 2 (`Export Notebook (.md)` — honest label instead of unimplemented EPUB export, `Download chapters` w/ pending count, `Mark all read`, `Add to category`), and destructive coral `Remove from library` card with Undo snackbar.
+- **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 non-deprecation warnings), `flutter test` (**30/30 passed**, incl. new unit tests for `#chr-content`, `.cha-words`, Readability scoring, dedicated-adapter fallback, and `saveRenderedChapterHtml`), `flutter build web --release` (WASM dry-run OK), and mobile browser QA (`412×880`, host-verified `final_step_24.png` showing the `...` More Menu modal bottom sheet with zero clipping/overflows/console errors).

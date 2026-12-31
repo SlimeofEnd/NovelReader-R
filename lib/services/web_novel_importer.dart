@@ -111,11 +111,18 @@ class GenericHtmlSourceAdapter implements NovelSourceAdapter {
   @override
   List<String> parseChapterHtml(String html, Uri uri) {
     final content = _extractMainContentFragment(html);
-    final paragraphs = HtmlUtils.extractReadableParagraphs(
-      content ?? html,
-      minLength: 2,
-    );
-    return paragraphs;
+    if (content != null) {
+      final parsed = HtmlUtils.extractReadableParagraphs(content, minLength: 2);
+      if (parsed.length >= 2 ||
+          parsed.join(' ').length >= 120) {
+        return parsed;
+      }
+    }
+    // Fallback: Readability-style best prose container scoring.
+    final scored = _extractBestProseContainer(html);
+    if (scored.isNotEmpty) return scored;
+
+    return HtmlUtils.extractReadableParagraphs(html, minLength: 8);
   }
 
   String? _extractMainContentFragment(String html) {
@@ -123,31 +130,115 @@ class GenericHtmlSourceAdapter implements NovelSourceAdapter {
       r'''<div[^>]+class=["'][^"']*\bchapter-inner\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bchapter-content\b[^"']*["'][^>]*>''',
       r'''<div[^>]+id=["']chapter-content["'][^>]*>''',
+      r'''<div[^>]+id=["']chr-content["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bchr-c\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+id=["']chapter-c["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bchapter-c\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bchapter_content\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bcha-words\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bcha-content\b[^"']*["'][^>]*>''',
       r'''<div[^>]+id=["']chp_raw["'][^>]*>''',
+      r'''<div[^>]+id=["']article["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\btxt\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+id=["']showtxt["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bshowtxt\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bwidget-episodeBody\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bp-novel__body\b[^"']*["'][^>]*>''',
       r'''<div[^>]+id=["']novel_honbun["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\btext-left\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\breading-content\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bentry-content\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bpost-content\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bnovel-content\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bnovel_content\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bchapter-body\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bstory-body\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+id=["']storytext["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\btext-content\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bmw-parser-output\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\buserstuff\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+itemprop=["']articleBody["'][^>]*>''',
+      r'''<div[^>]+id=["']content["'][^>]*>''',
       r'''<article\b[^>]*>''',
       r'''<main\b[^>]*>''',
     ];
+    String? best;
+    var bestLen = 0;
     for (final p in patterns) {
       final frag = HtmlUtils.extractElementInnerHtml(
         html,
         RegExp(p, caseSensitive: false),
       );
-      if (frag != null && frag.trim().length >= 80) {
-        return frag;
+      if (frag == null) continue;
+      final paras = HtmlUtils.extractReadableParagraphs(frag, minLength: 2);
+      final proseLen = paras.fold<int>(0, (s, x) => s + x.length);
+      if (proseLen >= 80 && proseLen > bestLen) {
+        best = frag;
+        bestLen = proseLen;
+        // Dedicated chapter containers with substantial prose win immediately.
+        if (proseLen >= 600 && !p.startsWith(r'''<div[^>]+id=["']content''') && !p.startsWith('<article') && !p.startsWith('<main')) {
+          return frag;
+        }
       }
     }
-    return null;
+    return best;
+  }
+
+  /// Scores every `<div>`/`<section>`/`<article>` block by clean prose length
+  /// while penalizing link-heavy navigation/comment wrappers (clean-room
+  /// Readability-style heuristic for unknown novel sites).
+  List<String> _extractBestProseContainer(String html) {
+    final cleaned = HtmlUtils.stripChrome(html);
+    var bestScore = 0.0;
+    List<String> bestParas = const [];
+
+    final openRe = RegExp(
+      r'<(div|section|article)\b[^>]*>',
+      caseSensitive: false,
+    );
+    var checked = 0;
+    for (final m in openRe.allMatches(cleaned)) {
+      if (++checked > 120) break;
+      final tag = m.group(1)!.toLowerCase();
+      final attrs = m.group(0)!.toLowerCase();
+      if (attrs.contains('comment') ||
+          attrs.contains('sidebar') ||
+          attrs.contains('menu') ||
+          attrs.contains('footer') ||
+          attrs.contains('navbar') ||
+          attrs.contains('breadcrumb')) {
+        continue;
+      }
+      final frag = HtmlUtils.extractElementInnerHtml(
+        cleaned.substring(m.start),
+        RegExp('^<$tag\\b[^>]*>', caseSensitive: false),
+      );
+      if (frag == null || frag.length < 150) continue;
+      // Avoid scoring giant top-level wrappers that contain nested layout blocks.
+      if (frag.length > 180000) continue;
+
+      final paras = HtmlUtils.extractReadableParagraphs(frag, minLength: 18);
+      if (paras.length < 2) continue;
+      final textLen = paras.fold<int>(0, (s, p) => s + p.length);
+      if (textLen < 160) continue;
+
+      final linkTextLen = RegExp(
+        r'<a\b[^>]*>([\s\S]*?)</a>',
+        caseSensitive: false,
+      )
+          .allMatches(frag)
+          .fold<int>(0, (s, a) => s + HtmlUtils.cleanText(a.group(1) ?? '').length);
+      final linkDensity = textLen > 0 ? (linkTextLen / textLen).clamp(0.0, 1.0) : 1.0;
+      if (linkDensity > 0.35) continue;
+
+      final commaBonus = paras.join(' ').split(',').length * 4.0;
+      final score = (textLen * (1.0 - linkDensity)) + commaBonus;
+      if (score > bestScore) {
+        bestScore = score;
+        bestParas = paras;
+      }
+    }
+    return bestParas;
   }
 
   /// Extracts a clean chapter table-of-contents heuristically from public HTML.
@@ -1342,6 +1433,17 @@ class WebNovelImporter {
   ImportResult parseHtmlEntry(String html, Uri uri) {
     final adapter = _adapterFor(uri) ?? const GenericHtmlSourceAdapter();
     return adapter.parseNovelHtml(html, uri);
+  }
+
+  /// Synchronously parses already-rendered chapter HTML using the matching
+  /// adapter (falling back to the Readability-style prose-density scorer).
+  List<String> parseChapterHtml(String html, Uri uri) {
+    final adapter = _adapterFor(uri);
+    if (adapter != null) {
+      final paras = adapter.parseChapterHtml(html, uri);
+      if (paras.isNotEmpty) return paras;
+    }
+    return const GenericHtmlSourceAdapter().parseChapterHtml(html, uri);
   }
 
   /// Downloads and parses a public EPUB URL into an offline [Novel].
