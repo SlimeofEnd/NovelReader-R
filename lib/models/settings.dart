@@ -184,6 +184,14 @@ class ReaderSettings {
     this.keepCurrentReadInGrid = false,
     this.stackSeries = true,
     this.mergeDuplicateNovels = false,
+    this.matchDeviceTheme = false,
+    this.showChapterEndNote = true,
+    this.showPageChapterLine = true,
+    this.showPageNumber = true,
+    this.chapterLengthMode = 'off',
+    this.keepToolbarForScreenReader = true,
+    this.infiniteScroll = true,
+    this.tapZonesMode = 'bottom',
   });
 
   final ReaderThemePreset themePreset;
@@ -284,6 +292,14 @@ class ReaderSettings {
   final bool keepCurrentReadInGrid;
   final bool stackSeries;
   final bool mergeDuplicateNovels;
+  final bool matchDeviceTheme;
+  final bool showChapterEndNote;
+  final bool showPageChapterLine;
+  final bool showPageNumber;
+  final String chapterLengthMode;
+  final bool keepToolbarForScreenReader;
+  final bool infiniteScroll;
+  final String tapZonesMode;
 
   ReaderSettings copyWith({
     ReaderThemePreset? themePreset,
@@ -385,6 +401,14 @@ class ReaderSettings {
     bool? keepCurrentReadInGrid,
     bool? stackSeries,
     bool? mergeDuplicateNovels,
+    bool? matchDeviceTheme,
+    bool? showChapterEndNote,
+    bool? showPageChapterLine,
+    bool? showPageNumber,
+    String? chapterLengthMode,
+    bool? keepToolbarForScreenReader,
+    bool? infiniteScroll,
+    String? tapZonesMode,
   }) {
     final nextTabs = visibleTabs ?? this.visibleTabs;
     final clampedTabs = nextTabs.length < 4
@@ -416,7 +440,7 @@ class ReaderSettings {
       showReadingLamp: showReadingLamp ?? this.showReadingLamp,
       autoTurnEnabled: autoTurnEnabled ?? this.autoTurnEnabled,
       autoTurnSeconds: (autoTurnSeconds ?? this.autoTurnSeconds).clamp(5, 180),
-      tapScrollFraction: (tapScrollFraction ?? this.tapScrollFraction).clamp(0.3, 0.95),
+      tapScrollFraction: (tapScrollFraction ?? this.tapScrollFraction).clamp(0.3, 1.0),
       speedReadWpm: (speedReadWpm ?? this.speedReadWpm).clamp(120, 900),
       ttsRate: (ttsRate ?? this.ttsRate).clamp(0.75, 3.0),
       ttsParagraphPauseMs:
@@ -516,6 +540,15 @@ class ReaderSettings {
           keepCurrentReadInGrid ?? this.keepCurrentReadInGrid,
       stackSeries: stackSeries ?? this.stackSeries,
       mergeDuplicateNovels: mergeDuplicateNovels ?? this.mergeDuplicateNovels,
+      matchDeviceTheme: matchDeviceTheme ?? this.matchDeviceTheme,
+      showChapterEndNote: showChapterEndNote ?? this.showChapterEndNote,
+      showPageChapterLine: showPageChapterLine ?? this.showPageChapterLine,
+      showPageNumber: showPageNumber ?? this.showPageNumber,
+      chapterLengthMode: chapterLengthMode ?? this.chapterLengthMode,
+      keepToolbarForScreenReader:
+          keepToolbarForScreenReader ?? this.keepToolbarForScreenReader,
+      infiniteScroll: infiniteScroll ?? this.infiniteScroll,
+      tapZonesMode: tapZonesMode ?? this.tapZonesMode,
     );
   }
 
@@ -618,6 +651,14 @@ class ReaderSettings {
         'keepCurrentReadInGrid': keepCurrentReadInGrid,
         'stackSeries': stackSeries,
         'mergeDuplicateNovels': mergeDuplicateNovels,
+        'matchDeviceTheme': matchDeviceTheme,
+        'showChapterEndNote': showChapterEndNote,
+        'showPageChapterLine': showPageChapterLine,
+        'showPageNumber': showPageNumber,
+        'chapterLengthMode': chapterLengthMode,
+        'keepToolbarForScreenReader': keepToolbarForScreenReader,
+        'infiniteScroll': infiniteScroll,
+        'tapZonesMode': tapZonesMode,
       };
 
   factory ReaderSettings.fromJson(Map<String, dynamic> json) {
@@ -669,7 +710,7 @@ class ReaderSettings {
       autoTurnSeconds:
           ((json['autoTurnSeconds'] as num?)?.toInt() ?? 20).clamp(5, 180),
       tapScrollFraction:
-          ((json['tapScrollFraction'] as num?)?.toDouble() ?? 0.78).clamp(0.3, 0.95),
+          ((json['tapScrollFraction'] as num?)?.toDouble() ?? 0.78).clamp(0.3, 1.0),
       speedReadWpm:
           ((json['speedReadWpm'] as num?)?.toInt() ?? 300).clamp(120, 900),
       ttsRate: ((json['ttsRate'] as num?)?.toDouble() ?? 1.0).clamp(0.75, 3.0),
@@ -783,6 +824,15 @@ class ReaderSettings {
       keepCurrentReadInGrid: json['keepCurrentReadInGrid'] as bool? ?? false,
       stackSeries: json['stackSeries'] as bool? ?? true,
       mergeDuplicateNovels: json['mergeDuplicateNovels'] as bool? ?? false,
+      matchDeviceTheme: json['matchDeviceTheme'] as bool? ?? false,
+      showChapterEndNote: json['showChapterEndNote'] as bool? ?? true,
+      showPageChapterLine: json['showPageChapterLine'] as bool? ?? true,
+      showPageNumber: json['showPageNumber'] as bool? ?? true,
+      chapterLengthMode: json['chapterLengthMode'] as String? ?? 'off',
+      keepToolbarForScreenReader:
+          json['keepToolbarForScreenReader'] as bool? ?? true,
+      infiniteScroll: json['infiniteScroll'] as bool? ?? true,
+      tapZonesMode: json['tapZonesMode'] as String? ?? 'bottom',
     );
   }
 }

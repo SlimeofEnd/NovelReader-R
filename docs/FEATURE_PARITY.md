@@ -98,5 +98,12 @@ Status legend:
 | 88 | Library | `Sort & Filter` bottom sheet (`SHELF`, 6 `SORT LIBRARY` options, `Merge duplicate novels`, `Downloaded only`, `Hide finished`, `SHOW READING STATUS` ribbon chips incl. `Marinating`/`Dropped`, `Ribbons on covers`, `Keep current read in the grid`, `Stack series`, `Find series...`, `Show N titles`) + `Bring your own books` empty state | Verified | Unit + Widget + Browser QA | `library_screen.dart` + `book_cover.dart` ribbons |
 | 89 | Import | `Add a book to` / *`your shelf`* editorial serif + italic header & `startInBookStep` direct entry | Verified | Widget + Browser QA | `import_sheet.dart` |
 | 90 | Monetization | `Wallet` (`coins`, `Daily streak` payouts, `Watch an ad`, `Read to earn`) | Excluded (Commercial/Ads) | N/A | Clean-room design has zero ads, coins, or monetization walls |
+| 91 | Library | Inline 3-icon segmented switcher pill (`All` \| `Web novels` \| `Books`) | Verified | Widget + Browser QA | `library_screen.dart` |
+| 92 | Library | Dynamic `SOURCE` multi-select filter bottom sheet (live counts, checkboxes, `All sources`, pinned `Show N titles`) | Verified | Widget + Browser QA | `library_screen.dart`; derived from local shelf (no commercial scrapers) |
+| 93 | Import | `Public-domain libraries` bottom sheet (6 monogram cards: Project Gutenberg, Standard Ebooks, Internet Archive, ManyBooks, Global Grey, Public Domain Library) | Verified | Browser QA | `public_domain_sheet.dart`; copies official HTTPS URLs for manual EPUB import |
+| 94 | Reader | Expanded `Reader` preferences (`Match device`, `ALIGN`, `PARAGRAPH SPACING`, `LINE SPACING`, `MARGIN`, `TOP & BOTTOM`, `CHAPTER-END NOTE`, `PAGE LABELS`, `CHAPTER LENGTH`, `AUTO-TURN`, `SCREEN READER TOOLBAR`, `INFINITE SCROLL`, `TAP SCROLL` up to `100%`, `TAP ZONES`) | Verified | Unit + Browser QA | `reader_settings_screen.dart` + `settings.dart` |
+| 95 | Web Novel | `Update status` pill-header screen visual parity re-check | Verified | Widget + Browser QA | Already matched Phase 10 (`update_status_screen.dart`) |
+| 96 | Account | Cloud `Account` screen (`Signed in · Library synced`, email, `Name effect`, `Wardrobe`) | Excluded (Proprietary/Account) | N/A | Clean-room local-only app with zero accounts, cloud sync, or cosmetic monetization |
+
 
 

@@ -527,5 +527,29 @@ No stars broke through.
       expect(ReadingStatus.values, contains(ReadingStatus.marinating));
       expect(ReadingStatus.values, contains(ReadingStatus.dropped));
     });
+
+    test('Phase 12 settings round-trip and tapScrollFraction 1.0 bound', () {
+      const configured = ReaderSettings(
+        matchDeviceTheme: true,
+        showChapterEndNote: false,
+        showPageChapterLine: false,
+        showPageNumber: false,
+        chapterLengthMode: 'time',
+        keepToolbarForScreenReader: false,
+        infiniteScroll: false,
+        tapZonesMode: 'both',
+        tapScrollFraction: 1.0,
+      );
+      final rt = ReaderSettings.fromJson(configured.toJson());
+      expect(rt.matchDeviceTheme, isTrue);
+      expect(rt.showChapterEndNote, isFalse);
+      expect(rt.showPageChapterLine, isFalse);
+      expect(rt.showPageNumber, isFalse);
+      expect(rt.chapterLengthMode, 'time');
+      expect(rt.keepToolbarForScreenReader, isFalse);
+      expect(rt.infiniteScroll, isFalse);
+      expect(rt.tapZonesMode, 'both');
+      expect(rt.tapScrollFraction, 1.0);
+    });
   });
 }

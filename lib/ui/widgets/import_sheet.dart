@@ -6,6 +6,7 @@ import '../../models/settings.dart';
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../screens/reader_screen.dart';
+import 'public_domain_sheet.dart';
 
 enum _AddStep { hub, webNovel, bookOrFile, quickPasteTxt }
 
@@ -650,6 +651,16 @@ class _AddImportCardDialogState extends State<_AddImportCardDialog> {
               'Open-License Comics',
               'Comic reader contract (manga RTL, webtoon scroll, dual-page) is defined in the Adapter Hub.',
             ),
+          ),
+          _actionRow(
+            palette,
+            icon: Icons.local_library_outlined,
+            title: 'Public domain libraries',
+            subtitle: 'Curated free-EPUB sources',
+            onTap: () {
+              Navigator.pop(context);
+              showPublicDomainLibrariesSheet(widget.outerContext, palette);
+            },
           ),
           const SizedBox(height: 10),
           Text('From a computer or a server',

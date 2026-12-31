@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../models/novel.dart';
-import '../../models/settings.dart';
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/book_cover.dart';
 import '../widgets/import_sheet.dart';
+import '../widgets/public_domain_sheet.dart';
 import 'history_screen.dart';
 import 'novel_detail_screen.dart';
 import 'reader_screen.dart';
@@ -57,8 +57,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
   bool _downloadedOnly = false;
   bool _hideFinished = false;
   final Set<ReadingStatus> _statusFilter = {};
+  final Set<String> _sourceFilter = {};
   final Set<String> _selectedIds = {};
   final TextEditingController _searchController = TextEditingController();
+
+  String _sourceKeyFor(Novel n) {
+    final uri = n.sourceUrl != null ? Uri.tryParse(n.sourceUrl!) : null;
+    if (uri != null && uri.host.isNotEmpty) return uri.host;
+    final name = n.sourceName;
+    if (name != null && name.isNotEmpty) return name;
+    return n.sourceFormat;
+  }
 
   @override
   void initState() {
@@ -109,6 +118,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
         return false;
       }
       if (statuses.isNotEmpty && !statuses.contains(n.status)) {
+        return false;
+      }
+      if (_sourceFilter.isNotEmpty && !_sourceFilter.contains(_sourceKeyFor(n))) {
         return false;
       }
       switch (filter) {
@@ -703,45 +715,61 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   children: [
-                    PopupMenuButton<ShelfFilter>(
-                      tooltip: 'Filter by type',
-                      onSelected: (f) => setState(() {
-                        _filter = f;
-                        _categoryFilter = null;
-                      }),
-                      itemBuilder: (_) => [
-                        for (final f in ShelfFilter.values)
-                          PopupMenuItem(
-                            value: f,
-                            child: Row(
-                              children: [
-                                if (_filter == f && _categoryFilter == null)
-                                  Icon(Icons.check, size: 16, color: palette.accent)
-                                else
-                                  const SizedBox(width: 16),
-                                const SizedBox(width: 8),
-                                Text(f.label),
-                              ],
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: palette.border),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final opt in const [
+                            (ShelfFilter.all, Icons.auto_stories_rounded, 'All'),
+                            (
+                              ShelfFilter.webNovels,
+                              Icons.public_rounded,
+                              'Web novels'
                             ),
-                          ),
-                      ],
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        decoration: BoxDecoration(
-                          color: palette.surface,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: palette.border),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.auto_stories_outlined,
-                                size: 16, color: palette.text),
-                            const SizedBox(width: 2),
-                            Icon(Icons.unfold_more,
-                                size: 14, color: palette.mutedText),
-                          ],
-                        ),
+                            (ShelfFilter.books, Icons.menu_book_rounded, 'Books'),
+                          ])
+                            Tooltip(
+                              message: opt.$3,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(18),
+                                onTap: () => setState(() {
+                                  _filter = opt.$1;
+                                  _categoryFilter = null;
+                                }),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _filter == opt.$1 &&
+                                            _categoryFilter == null
+                                        ? (palette.isDark
+                                            ? const Color(0xFFEEE8DF)
+                                            : palette.text)
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(18),
+                                  ),
+                                  child: Icon(
+                                    opt.$2,
+                                    size: 16,
+                                    color: _filter == opt.$1 &&
+                                            _categoryFilter == null
+                                        ? (palette.isDark
+                                            ? const Color(0xFF1A1510)
+                                            : palette.background)
+                                        : palette.mutedText,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -1600,6 +1628,25 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       ),
                       ListTile(
                         contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.dns_outlined,
+                            color: palette.mutedText, size: 20),
+                        title: const Text('Filter by source'),
+                        subtitle: Text(
+                          _sourceFilter.isEmpty
+                              ? 'All sources'
+                              : '${_sourceFilter.length} selected',
+                          style: TextStyle(
+                              color: palette.mutedText, fontSize: 12),
+                        ),
+                        trailing: Icon(Icons.chevron_right_rounded,
+                            color: palette.mutedText),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _showSourceFilterSheet(palette);
+                        },
+                      ),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
                         leading: Icon(Icons.auto_awesome_mosaic_outlined,
                             color: palette.mutedText, size: 20),
                         title: const Text('Find series...'),
@@ -1659,6 +1706,166 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
+  void _showSourceFilterSheet(ReaderThemePalette palette) {
+    final c = widget.controller;
+    final darkOnAccent = palette.accent.computeLuminance() > 0.35
+        ? const Color(0xFF1A1510)
+        : Colors.white;
+    final counts = <String, int>{};
+    for (final n in c.activeNovels) {
+      final key = _sourceKeyFor(n);
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    final sources = counts.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final previewCount = _buildShelfEntries().length;
+
+          void apply(VoidCallback fn) {
+            setState(fn);
+            setSheetState(() {});
+          }
+
+          return SizedBox(
+            height: MediaQuery.of(ctx).size.height * 0.72,
+            child: Column(
+              children: [
+                const SizedBox(height: 10),
+                Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: palette.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+                    children: [
+                      Text(
+                        'SOURCE',
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 11,
+                          letterSpacing: 1.5,
+                          color: palette.mutedText,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        secondary: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: palette.surfaceElevated,
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(color: palette.border),
+                          ),
+                          child: Icon(Icons.public_rounded,
+                              size: 18, color: palette.text),
+                        ),
+                        title: const Text('All sources',
+                            style: TextStyle(fontFamily: 'serif', fontSize: 16)),
+                        subtitle: Text('${c.activeNovels.length} titles',
+                            style: TextStyle(
+                                color: palette.mutedText, fontSize: 12)),
+                        value: _sourceFilter.isEmpty,
+                        activeColor: palette.accent,
+                        checkColor: darkOnAccent,
+                        onChanged: (_) => apply(() => _sourceFilter.clear()),
+                      ),
+                      Divider(color: palette.border),
+                      for (final entry in sources)
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          secondary: Container(
+                            width: 34,
+                            height: 34,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: palette.surfaceElevated,
+                              borderRadius: BorderRadius.circular(9),
+                              border: Border.all(color: palette.border),
+                            ),
+                            child: Text(
+                              entry.key.isNotEmpty
+                                  ? entry.key.substring(0, 1).toUpperCase()
+                                  : 'S',
+                              style: TextStyle(
+                                fontFamily: 'serif',
+                                fontWeight: FontWeight.w700,
+                                color: palette.accent,
+                              ),
+                            ),
+                          ),
+                          title: Text(
+                            entry.key,
+                            style: const TextStyle(
+                              fontFamily: 'serif',
+                              fontSize: 15.5,
+                            ),
+                          ),
+                          subtitle: Text(
+                            '${entry.value}',
+                            style: TextStyle(
+                              color: palette.mutedText,
+                              fontFamily: 'monospace',
+                              fontSize: 12,
+                            ),
+                          ),
+                          value: _sourceFilter.contains(entry.key),
+                          activeColor: palette.accent,
+                          checkColor: darkOnAccent,
+                          onChanged: (on) => apply(() {
+                            if (on == true) {
+                              _sourceFilter.add(entry.key);
+                            } else {
+                              _sourceFilter.remove(entry.key);
+                            }
+                          }),
+                        ),
+                    ],
+                  ),
+                ),
+                SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: palette.accent,
+                          foregroundColor: darkOnAccent,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: () => Navigator.pop(ctx),
+                        child: Text(
+                          'Show $previewCount ${previewCount == 1 ? "title" : "titles"}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildEmptyShelfState(ReaderThemePalette palette) {
     final c = widget.controller;
     final darkOnAccent = palette.accent.computeLuminance() > 0.35
@@ -1667,6 +1874,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final hasFilters = _downloadedOnly ||
         _hideFinished ||
         _statusFilter.isNotEmpty ||
+        _sourceFilter.isNotEmpty ||
         _query.isNotEmpty;
 
     return Padding(
@@ -1767,11 +1975,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 borderRadius: BorderRadius.circular(24),
               ),
             ),
-            onPressed: () {
-              final discoverIdx =
-                  c.settings.visibleTabs.indexOf(AppTabId.discover);
-              if (discoverIdx >= 0) c.setTabIndex(discoverIdx);
-            },
+            onPressed: () => showPublicDomainLibrariesSheet(context, palette),
             icon: Icon(Icons.public_rounded, color: palette.text, size: 17),
             label: Text(
               'Browse free libraries',

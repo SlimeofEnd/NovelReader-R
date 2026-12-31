@@ -269,6 +269,164 @@ class ReaderSettingsScreen extends StatelessWidget {
                           ],
                         ),
                       ),
+                      const SizedBox(height: 14),
+                      _card(
+                        palette,
+                        child: SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            'Match device',
+                            style: TextStyle(
+                              color: palette.text,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          value: s.matchDeviceTheme,
+                          onChanged: (v) => controller.updateSettings(
+                            s.copyWith(
+                              matchDeviceTheme: v,
+                              themePreset: v
+                                  ? ReaderThemePreset.system
+                                  : s.themePreset,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      SubscreenSectionLabel('ALIGN', palette: palette),
+                      _card(
+                        palette,
+                        child: _segmentRow<bool>(
+                          options: const [(false, 'Left'), (true, 'Justify')],
+                          selected: s.justifyText,
+                          palette: palette,
+                          onChanged: (v) => controller
+                              .updateSettings(s.copyWith(justifyText: v)),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SubscreenSectionLabel(
+                          'PARAGRAPH SPACING', palette: palette),
+                      _card(
+                        palette,
+                        child: Column(
+                          children: [
+                            _segmentRow<double>(
+                              options: const [
+                                (10.0, 'Tight'),
+                                (16.0, 'Normal'),
+                                (26.0, 'Loose'),
+                              ],
+                              selected: (s.paragraphSpacing - 10).abs() < 1.5
+                                  ? 10.0
+                                  : ((s.paragraphSpacing - 26).abs() < 1.5
+                                      ? 26.0
+                                      : 16.0),
+                              palette: palette,
+                              onChanged: (v) => controller.updateSettings(
+                                  s.copyWith(paragraphSpacing: v)),
+                            ),
+                            Slider(
+                              value: s.paragraphSpacing,
+                              min: 4,
+                              max: 40,
+                              divisions: 18,
+                              onChanged: (v) => controller.updateSettings(
+                                  s.copyWith(paragraphSpacing: v)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SubscreenSectionLabel('LINE SPACING', palette: palette),
+                      _card(
+                        palette,
+                        child: Column(
+                          children: [
+                            _segmentRow<double>(
+                              options: const [
+                                (1.3, 'Tight'),
+                                (1.65, 'Normal'),
+                                (2.0, 'Loose'),
+                              ],
+                              selected: (s.lineHeight - 1.3).abs() < 0.1
+                                  ? 1.3
+                                  : ((s.lineHeight - 2.0).abs() < 0.1
+                                      ? 2.0
+                                      : 1.65),
+                              palette: palette,
+                              onChanged: (v) => controller
+                                  .updateSettings(s.copyWith(lineHeight: v)),
+                            ),
+                            Slider(
+                              value: s.lineHeight,
+                              min: 1.1,
+                              max: 2.4,
+                              divisions: 13,
+                              onChanged: (v) => controller
+                                  .updateSettings(s.copyWith(lineHeight: v)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SubscreenSectionLabel('MARGIN', palette: palette),
+                      _card(
+                        palette,
+                        child: Column(
+                          children: [
+                            _segmentRow<double>(
+                              options: const [
+                                (14.0, 'Narrow'),
+                                (24.0, 'Normal'),
+                                (38.0, 'Wide'),
+                              ],
+                              selected: (s.horizontalMargin - 14).abs() < 3
+                                  ? 14.0
+                                  : ((s.horizontalMargin - 38).abs() < 3
+                                      ? 38.0
+                                      : 24.0),
+                              palette: palette,
+                              onChanged: (v) => controller.updateSettings(
+                                  s.copyWith(horizontalMargin: v)),
+                            ),
+                            Slider(
+                              value: s.horizontalMargin,
+                              min: 8,
+                              max: 64,
+                              divisions: 14,
+                              onChanged: (v) => controller.updateSettings(
+                                  s.copyWith(horizontalMargin: v)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SubscreenSectionLabel('TOP & BOTTOM', palette: palette),
+                      _card(
+                        palette,
+                        child: Column(
+                          children: [
+                            _segmentRow<bool>(
+                              options: const [(true, 'Auto'), (false, 'Custom')],
+                              selected: (s.verticalMargin - 20).abs() < 0.5,
+                              palette: palette,
+                              onChanged: (auto) => controller.updateSettings(
+                                s.copyWith(verticalMargin: auto ? 20.0 : 36.0),
+                              ),
+                            ),
+                            if ((s.verticalMargin - 20).abs() >= 0.5)
+                              Slider(
+                                value: s.verticalMargin,
+                                min: 8,
+                                max: 72,
+                                divisions: 16,
+                                onChanged: (v) => controller.updateSettings(
+                                    s.copyWith(verticalMargin: v)),
+                              ),
+                          ],
+                        ),
+                      ),
                       const SizedBox(height: 16),
                       SubscreenSectionLabel('READING MODE', palette: palette),
                       Wrap(
@@ -356,6 +514,198 @@ class ReaderSettingsScreen extends StatelessWidget {
                                   .updateSettings(s.copyWith(bilingualMode: v)),
                             ),
                           ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SubscreenSectionLabel(
+                          'CHAPTER-END NOTE', palette: palette),
+                      _card(
+                        palette,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _segmentRow<bool>(
+                              options: const [(true, 'Show'), (false, 'Hide')],
+                              selected: s.showChapterEndNote,
+                              palette: palette,
+                              onChanged: (v) => controller.updateSettings(
+                                  s.copyWith(showChapterEndNote: v)),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'A local note line after every chapter in Scroll mode. Stored strictly on this device.',
+                              style: TextStyle(
+                                color: palette.mutedText,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SubscreenSectionLabel('PAGE LABELS', palette: palette),
+                      _card(
+                        palette,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Chapter line',
+                                style: TextStyle(
+                                    fontSize: 13, color: palette.mutedText)),
+                            const SizedBox(height: 6),
+                            _segmentRow<bool>(
+                              options: const [(true, 'Show'), (false, 'Hide')],
+                              selected: s.showPageChapterLine,
+                              palette: palette,
+                              onChanged: (v) => controller.updateSettings(
+                                  s.copyWith(showPageChapterLine: v)),
+                            ),
+                            const SizedBox(height: 10),
+                            Text('Page number',
+                                style: TextStyle(
+                                    fontSize: 13, color: palette.mutedText)),
+                            const SizedBox(height: 6),
+                            _segmentRow<bool>(
+                              options: const [(true, 'Show'), (false, 'Hide')],
+                              selected: s.showPageNumber,
+                              palette: palette,
+                              onChanged: (v) => controller.updateSettings(
+                                  s.copyWith(showPageNumber: v)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SubscreenSectionLabel('CHAPTER LENGTH', palette: palette),
+                      _card(
+                        palette,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _segmentRow<String>(
+                              options: const [
+                                ('off', 'Off'),
+                                ('words', 'Words'),
+                                ('time', 'Time'),
+                              ],
+                              selected: s.chapterLengthMode,
+                              palette: palette,
+                              onChanged: (v) => controller.updateSettings(
+                                  s.copyWith(chapterLengthMode: v)),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Shows chapter word count or estimated time left next to the progress bar.',
+                              style: TextStyle(
+                                color: palette.mutedText,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SubscreenSectionLabel('AUTO-TURN', palette: palette),
+                      _card(
+                        palette,
+                        child: _boolToggleRow(
+                          null,
+                          s.autoTurnEnabled,
+                          palette,
+                          (v) => controller
+                              .updateSettings(s.copyWith(autoTurnEnabled: v)),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SubscreenSectionLabel(
+                          'SCREEN READER TOOLBAR', palette: palette),
+                      _card(
+                        palette,
+                        child: _segmentRow<bool>(
+                          options: const [
+                            (true, 'Keep on-screen'),
+                            (false, 'Auto-hide'),
+                          ],
+                          selected: s.keepToolbarForScreenReader,
+                          palette: palette,
+                          onChanged: (v) => controller.updateSettings(
+                              s.copyWith(keepToolbarForScreenReader: v)),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SubscreenSectionLabel(
+                          'INFINITE SCROLL', palette: palette),
+                      _card(
+                        palette,
+                        child: _boolToggleRow(
+                          null,
+                          s.infiniteScroll,
+                          palette,
+                          (v) => controller
+                              .updateSettings(s.copyWith(infiniteScroll: v)),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SubscreenSectionLabel('TAP SCROLL', palette: palette),
+                      _card(
+                        palette,
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Slider(
+                                    value: s.tapScrollFraction,
+                                    min: 0.3,
+                                    max: 1.0,
+                                    divisions: 14,
+                                    onChanged: (v) => controller.updateSettings(
+                                        s.copyWith(tapScrollFraction: v)),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  '${(s.tapScrollFraction * 100).round()}%',
+                                  style: TextStyle(
+                                    fontFamily: 'monospace',
+                                    color: palette.accent,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            _segmentRow<double>(
+                              options: const [
+                                (0.45, 'Short'),
+                                (0.60, 'Half page'),
+                                (0.90, 'Full page'),
+                              ],
+                              selected: (s.tapScrollFraction - 0.45).abs() < 0.08
+                                  ? 0.45
+                                  : ((s.tapScrollFraction - 0.60).abs() < 0.08
+                                      ? 0.60
+                                      : 0.90),
+                              palette: palette,
+                              onChanged: (v) => controller.updateSettings(
+                                  s.copyWith(tapScrollFraction: v)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SubscreenSectionLabel('TAP ZONES', palette: palette),
+                      _card(
+                        palette,
+                        child: _segmentRow<String>(
+                          options: const [
+                            ('bottom', 'Bottom only'),
+                            ('both', 'Top + bottom'),
+                            ('off', 'Off'),
+                          ],
+                          selected: s.tapZonesMode,
+                          palette: palette,
+                          onChanged: (v) => controller
+                              .updateSettings(s.copyWith(tapZonesMode: v)),
                         ),
                       ),
                       const SizedBox(height: 16),

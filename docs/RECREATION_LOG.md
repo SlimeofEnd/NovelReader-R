@@ -110,6 +110,20 @@ After inspecting 10 more reference screenshots (`BUTTONS ON THE SELECTION TOOLBA
 6. **Clean-room exclusion:** `Wallet` (`coins`, `Daily streak` payouts, `Watch an ad`, `Read to earn`) excluded completely — `NovelReader-R` remains ad-free and monetization-free.
 - **Verification & polish:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings), `flutter test` (`23/23` passing), `flutter build web --release` (WASM dry-run OK). Headless browser QA at `412×880` verified all 5 flows with **0 console errors**; fixed empty-shelf hero card hiding (`entries.isNotEmpty`) so `Bring your own books` CTAs appear cleanly above the fold and fixed singular/plural copy for `Downloaded only` / `Hide finished`.
 
+---
+
+## Phase 12 — Shelf Switcher Pill, Dynamic Source Filter, Public-Domain Libraries Sheet & Expanded Reader Controls (2026-12-31)
+
+After inspecting 9 more reference screenshots (`SOURCE` filter sheet, `Reader` typography/layout, `Add a book` lower section, `Public-domain libraries`, `Account`, `Reader` page labels/chapter length/auto-turn, `Update status`, `Library` 3-icon switcher pill, and `Reader` scroll/tap zones):
+
+1. **Library 3-icon switcher pill & dynamic `SOURCE` filter ([library_screen.dart](../lib/ui/screens/library_screen.dart)):** Replaced the shelf type dropdown with the inline 3-icon segmented pill (`All` | `Web novels` | `Books`), and added `Filter by source` inside `Sort & Filter` opening a dynamic `SOURCE` multi-select bottom sheet (`All sources` + live per-source counts + checkboxes + pinned `Show N titles` CTA; zero hardcoded scraper sites).
+2. **Public-domain libraries sheet ([public_domain_sheet.dart](../lib/ui/widgets/public_domain_sheet.dart) + [import_sheet.dart](../lib/ui/widgets/import_sheet.dart)):** Added the `FREE TO DOWNLOAD / Public-domain libraries` modal bottom sheet with 6 monogram cards (Project Gutenberg, Standard Ebooks, Internet Archive, ManyBooks, Global Grey, Public Domain Library) copying official HTTPS URLs for offline EPUB import; wired from both `Add a book` (`Public domain libraries`) and empty shelf (`Browse free libraries`).
+3. **Expanded Reader preferences ([reader_settings_screen.dart](../lib/ui/screens/reader_settings_screen.dart) + [settings.dart](../lib/models/settings.dart)):** Added `Match device`, `ALIGN` (`Left`/`Justify`), `PARAGRAPH SPACING`, `LINE SPACING`, `MARGIN`, `TOP & BOTTOM`, `CHAPTER-END NOTE` (local only), `PAGE LABELS` (`Chapter line`, `Page number`), `CHAPTER LENGTH` (`Off`/`Words`/`Time`), `AUTO-TURN`, `SCREEN READER TOOLBAR`, `INFINITE SCROLL`, `TAP SCROLL` (slider raised to `100%` + `Short`/`Half page`/`Full page`), and `TAP ZONES` (`Bottom only`/`Top + bottom`/`Off`).
+4. **Update status & Add a book lower section:** Confirmed existing Phase 10/11 implementations already match both reference screenshots.
+5. **Clean-room exclusion:** Cloud `Account` screen (`email`, `Library synced`, `Name effect`, `Wardrobe`) excluded completely — `NovelReader-R` stays strictly local-only with zero accounts or cosmetic monetization.
+- **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings), `flutter test` (`24/24` passing incl. Phase 12 settings round-trip + `tapScrollFraction` `1.0` bound), `flutter build web --release` (WASM dry-run OK). Headless browser QA at `412×880` verified all 4 flows with **0 console errors** (`Bring your own books` CTAs confirmed cleanly above the fold, 6 monogram cards on `Public-domain libraries`, `SOURCE` filter sheet, and all new `Reader` sections).
+
+
 
 
 

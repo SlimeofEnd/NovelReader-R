@@ -32,10 +32,8 @@ void main() {
     expect(find.text('PICKING UP WHERE YOU LEFT OFF'), findsOneWidget);
     expect(find.text('YOUR SHELF'), findsOneWidget);
 
-    // Filter to Books via the library-switcher dropdown matching reference UI
-    await tester.tap(find.byTooltip('Filter by type'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Books').last);
+    // Filter to Books via the 3-icon segmented switcher pill matching reference UI
+    await tester.tap(find.byTooltip('Books'));
     await tester.pumpAndSettle();
     expect(find.text('Notes from an Orbital Almanac'), findsWidgets);
 
