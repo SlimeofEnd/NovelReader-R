@@ -13,6 +13,7 @@ class BookCover extends StatelessWidget {
     this.seriesCount = 1,
     this.showBadge = true,
     this.showProgress = true,
+    this.showRibbon = false,
   });
 
   final Novel novel;
@@ -21,6 +22,16 @@ class BookCover extends StatelessWidget {
   final int seriesCount;
   final bool showBadge;
   final bool showProgress;
+  final bool showRibbon;
+
+  Color _ribbonColor(ReadingStatus status) => switch (status) {
+        ReadingStatus.reading => const Color(0xFF4F9B66),
+        ReadingStatus.marinating => const Color(0xFFD1873A),
+        ReadingStatus.planToRead => const Color(0xFF5A80B8),
+        ReadingStatus.completed => const Color(0xFFD4A36A),
+        ReadingStatus.paused => const Color(0xFF8A857C),
+        ReadingStatus.dropped => const Color(0xFFC15550),
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -179,6 +190,22 @@ class BookCover extends StatelessWidget {
                         ],
                       ],
                     ),
+                  ),
+                ],
+              ),
+            ),
+          if (showRibbon && width >= 68)
+            Positioned(
+              left: 11,
+              top: -2,
+              child: Icon(
+                Icons.bookmark_rounded,
+                size: 20,
+                color: _ribbonColor(novel.status),
+                shadows: [
+                  Shadow(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    blurRadius: 4,
                   ),
                 ],
               ),

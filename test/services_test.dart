@@ -480,5 +480,52 @@ No stars broke through.
         isNot(GamificationService.cultivationName(r9)),
       );
     });
+
+    test('Phase 11 settings round-trip, 3x speed, toolbar buckets, and statuses', () {
+      const configured = ReaderSettings(
+        ttsRate: 3.0,
+        ttsVoiceSource: 'online',
+        ttsDeviceVoiceTier: 'natural',
+        ttsSentencePauseCustom: true,
+        ttsSentencePauseMs: 500,
+        ttsParagraphPauseCustom: true,
+        ttsFollowPosition: 'top',
+        ambientEnabled: true,
+        ambientMusicEnabled: true,
+        ambientStartWithReader: true,
+        ambientShuffleMusic: true,
+        showHighlightColorsInToolbar: false,
+        toolbarActionsPrimary: ['copy', 'listen'],
+        toolbarActionsOverflow: ['dictionary'],
+        toolbarActionsHidden: ['replace'],
+        showCoverRibbons: false,
+        keepCurrentReadInGrid: true,
+        stackSeries: false,
+        mergeDuplicateNovels: true,
+      );
+      final rt = ReaderSettings.fromJson(configured.toJson());
+      expect(rt.ttsRate, 3.0);
+      expect(rt.ttsVoiceSource, 'online');
+      expect(rt.ttsDeviceVoiceTier, 'natural');
+      expect(rt.ttsSentencePauseCustom, isTrue);
+      expect(rt.ttsSentencePauseMs, 500);
+      expect(rt.ttsParagraphPauseCustom, isTrue);
+      expect(rt.ttsFollowPosition, 'top');
+      expect(rt.ambientEnabled, isTrue);
+      expect(rt.ambientMusicEnabled, isTrue);
+      expect(rt.ambientStartWithReader, isTrue);
+      expect(rt.ambientShuffleMusic, isTrue);
+      expect(rt.showHighlightColorsInToolbar, isFalse);
+      expect(rt.toolbarActionsPrimary, ['copy', 'listen']);
+      expect(rt.toolbarActionsOverflow, ['dictionary']);
+      expect(rt.toolbarActionsHidden, ['replace']);
+      expect(rt.showCoverRibbons, isFalse);
+      expect(rt.keepCurrentReadInGrid, isTrue);
+      expect(rt.stackSeries, isFalse);
+      expect(rt.mergeDuplicateNovels, isTrue);
+
+      expect(ReadingStatus.values, contains(ReadingStatus.marinating));
+      expect(ReadingStatus.values, contains(ReadingStatus.dropped));
+    });
   });
 }

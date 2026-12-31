@@ -9,6 +9,7 @@ import '../../services/tts_engine.dart';
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
 import 'achievements_screen.dart';
+import 'background_sound_screen.dart';
 import 'faq_screen.dart';
 import 'history_screen.dart';
 import 'reader_settings_screen.dart';
@@ -51,59 +52,6 @@ class SettingsScreen extends StatelessWidget {
             child: const Text('Save'),
           ),
         ],
-      ),
-    );
-  }
-
-  void _showAmbienceSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      builder: (ctx) => ListenableBuilder(
-        listenable: controller,
-        builder: (ctx, _) {
-          final s = controller.settings;
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Background sound',
-                    style: TextStyle(fontFamily: 'serif', fontSize: 22, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 10),
-                  Text('Rain · ${(s.ambientRain * 100).round()}%'),
-                  Slider(
-                    value: s.ambientRain,
-                    onChanged: (v) =>
-                        controller.updateSettings(s.copyWith(ambientRain: v)),
-                  ),
-                  Text('Fireplace · ${(s.ambientFireplace * 100).round()}%'),
-                  Slider(
-                    value: s.ambientFireplace,
-                    onChanged: (v) => controller
-                        .updateSettings(s.copyWith(ambientFireplace: v)),
-                  ),
-                  Text('Soft Piano · ${(s.ambientPiano * 100).round()}%'),
-                  Slider(
-                    value: s.ambientPiano,
-                    onChanged: (v) =>
-                        controller.updateSettings(s.copyWith(ambientPiano: v)),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Audio ducking under narration'),
-                    value: s.ambientDucking,
-                    onChanged: (v) =>
-                        controller.updateSettings(s.copyWith(ambientDucking: v)),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
       ),
     );
   }
@@ -648,9 +596,15 @@ class SettingsScreen extends StatelessWidget {
             _row(
               icon: Icons.graphic_eq_rounded,
               title: 'Background sound',
-              subtitle: 'Rain, fireplace, soft piano & ducking',
+              subtitle: s.ambientEnabled || s.ambientMusicEnabled
+                  ? 'Ambient layers & music active'
+                  : 'Rain, fireplace, soft piano & ducking',
               palette: palette,
-              onTap: () => _showAmbienceSheet(context),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => BackgroundSoundScreen(controller: controller),
+                ),
+              ),
             ),
             _row(
               icon: Icons.auto_awesome_outlined,

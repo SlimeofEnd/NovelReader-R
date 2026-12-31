@@ -116,7 +116,8 @@ void main() {
     }
 
     await openAndBack('Reader preferences', 'THEME');
-    await openAndBack('Listening settings', 'PLAYBACK');
+    await openAndBack('Listening settings', 'VOICE SOURCE');
+    await openAndBack('Background sound', 'AMBIENT SOUNDS');
     await openAndBack('AI features', 'Local Offline Mode');
     // Vocabulary + Text size slider bottom sheet
     await tester.scrollUntilVisible(
@@ -152,15 +153,24 @@ void main() {
     );
     expect(find.text('Backup & restore'), findsOneWidget);
 
-    // Jump back to Library and verify floating 3-step Add popup ("Add a book" & "Add Novel")
+    // Jump back to Library, verify Sort & Filter bottom sheet, and floating 3-step Add popup
     await tester.tap(find.bySemanticsLabel('Library'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Sort and filter shelf'));
+    await tester.pumpAndSettle();
+    expect(find.text('SORT LIBRARY'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.bySemanticsLabel('Import web novel or book'));
     await tester.pumpAndSettle();
     expect(find.text('What are you adding?'), findsOneWidget);
     await tester.tap(find.text('Book or file'));
     await tester.pumpAndSettle();
-    expect(find.text('Add a book'), findsOneWidget);
+    expect(
+      find.textContaining('Add a book', findRichText: true),
+      findsOneWidget,
+    );
     expect(find.text('Pick a file'), findsOneWidget);
   });
 }

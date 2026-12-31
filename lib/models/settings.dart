@@ -153,6 +153,37 @@ class ReaderSettings {
     this.holdSelectedTextAction = 'off',
     this.vocabTextScale = 1.0,
     this.rankDisplayStyle = RankDisplayStyle.journey,
+    this.ttsVoiceSource = 'device',
+    this.ttsDeviceVoiceTier = 'system',
+    this.ttsSentencePauseCustom = false,
+    this.ttsSentencePauseMs = 300,
+    this.ttsParagraphPauseCustom = false,
+    this.ttsFollowPosition = 'center',
+    this.ambientEnabled = false,
+    this.ambientMusicEnabled = false,
+    this.ambientStartWithReader = false,
+    this.ambientShuffleMusic = false,
+    this.showHighlightColorsInToolbar = true,
+    this.toolbarActionsPrimary = const [
+      'copy',
+      'translate',
+      'search',
+      'listen',
+      'pronounce',
+    ],
+    this.toolbarActionsOverflow = const [
+      'dictionary',
+      'lookup',
+      'character',
+      'speak',
+      'speed',
+      'replace',
+    ],
+    this.toolbarActionsHidden = const [],
+    this.showCoverRibbons = true,
+    this.keepCurrentReadInGrid = false,
+    this.stackSeries = true,
+    this.mergeDuplicateNovels = false,
   });
 
   final ReaderThemePreset themePreset;
@@ -235,6 +266,24 @@ class ReaderSettings {
   final String holdSelectedTextAction;
   final double vocabTextScale;
   final RankDisplayStyle rankDisplayStyle;
+  final String ttsVoiceSource;
+  final String ttsDeviceVoiceTier;
+  final bool ttsSentencePauseCustom;
+  final int ttsSentencePauseMs;
+  final bool ttsParagraphPauseCustom;
+  final String ttsFollowPosition;
+  final bool ambientEnabled;
+  final bool ambientMusicEnabled;
+  final bool ambientStartWithReader;
+  final bool ambientShuffleMusic;
+  final bool showHighlightColorsInToolbar;
+  final List<String> toolbarActionsPrimary;
+  final List<String> toolbarActionsOverflow;
+  final List<String> toolbarActionsHidden;
+  final bool showCoverRibbons;
+  final bool keepCurrentReadInGrid;
+  final bool stackSeries;
+  final bool mergeDuplicateNovels;
 
   ReaderSettings copyWith({
     ReaderThemePreset? themePreset,
@@ -318,6 +367,24 @@ class ReaderSettings {
     String? holdSelectedTextAction,
     double? vocabTextScale,
     RankDisplayStyle? rankDisplayStyle,
+    String? ttsVoiceSource,
+    String? ttsDeviceVoiceTier,
+    bool? ttsSentencePauseCustom,
+    int? ttsSentencePauseMs,
+    bool? ttsParagraphPauseCustom,
+    String? ttsFollowPosition,
+    bool? ambientEnabled,
+    bool? ambientMusicEnabled,
+    bool? ambientStartWithReader,
+    bool? ambientShuffleMusic,
+    bool? showHighlightColorsInToolbar,
+    List<String>? toolbarActionsPrimary,
+    List<String>? toolbarActionsOverflow,
+    List<String>? toolbarActionsHidden,
+    bool? showCoverRibbons,
+    bool? keepCurrentReadInGrid,
+    bool? stackSeries,
+    bool? mergeDuplicateNovels,
   }) {
     final nextTabs = visibleTabs ?? this.visibleTabs;
     final clampedTabs = nextTabs.length < 4
@@ -351,7 +418,7 @@ class ReaderSettings {
       autoTurnSeconds: (autoTurnSeconds ?? this.autoTurnSeconds).clamp(5, 180),
       tapScrollFraction: (tapScrollFraction ?? this.tapScrollFraction).clamp(0.3, 0.95),
       speedReadWpm: (speedReadWpm ?? this.speedReadWpm).clamp(120, 900),
-      ttsRate: (ttsRate ?? this.ttsRate).clamp(0.75, 2.0),
+      ttsRate: (ttsRate ?? this.ttsRate).clamp(0.75, 3.0),
       ttsParagraphPauseMs:
           (ttsParagraphPauseMs ?? this.ttsParagraphPauseMs).clamp(0, 1500),
       ttsAutoAdvance: ttsAutoAdvance ?? this.ttsAutoAdvance,
@@ -423,6 +490,32 @@ class ReaderSettings {
           holdSelectedTextAction ?? this.holdSelectedTextAction,
       vocabTextScale: (vocabTextScale ?? this.vocabTextScale).clamp(0.8, 1.4),
       rankDisplayStyle: rankDisplayStyle ?? this.rankDisplayStyle,
+      ttsVoiceSource: ttsVoiceSource ?? this.ttsVoiceSource,
+      ttsDeviceVoiceTier: ttsDeviceVoiceTier ?? this.ttsDeviceVoiceTier,
+      ttsSentencePauseCustom:
+          ttsSentencePauseCustom ?? this.ttsSentencePauseCustom,
+      ttsSentencePauseMs:
+          (ttsSentencePauseMs ?? this.ttsSentencePauseMs).clamp(0, 1500),
+      ttsParagraphPauseCustom:
+          ttsParagraphPauseCustom ?? this.ttsParagraphPauseCustom,
+      ttsFollowPosition: ttsFollowPosition ?? this.ttsFollowPosition,
+      ambientEnabled: ambientEnabled ?? this.ambientEnabled,
+      ambientMusicEnabled: ambientMusicEnabled ?? this.ambientMusicEnabled,
+      ambientStartWithReader:
+          ambientStartWithReader ?? this.ambientStartWithReader,
+      ambientShuffleMusic: ambientShuffleMusic ?? this.ambientShuffleMusic,
+      showHighlightColorsInToolbar:
+          showHighlightColorsInToolbar ?? this.showHighlightColorsInToolbar,
+      toolbarActionsPrimary:
+          toolbarActionsPrimary ?? this.toolbarActionsPrimary,
+      toolbarActionsOverflow:
+          toolbarActionsOverflow ?? this.toolbarActionsOverflow,
+      toolbarActionsHidden: toolbarActionsHidden ?? this.toolbarActionsHidden,
+      showCoverRibbons: showCoverRibbons ?? this.showCoverRibbons,
+      keepCurrentReadInGrid:
+          keepCurrentReadInGrid ?? this.keepCurrentReadInGrid,
+      stackSeries: stackSeries ?? this.stackSeries,
+      mergeDuplicateNovels: mergeDuplicateNovels ?? this.mergeDuplicateNovels,
     );
   }
 
@@ -507,6 +600,24 @@ class ReaderSettings {
         'holdSelectedTextAction': holdSelectedTextAction,
         'vocabTextScale': vocabTextScale,
         'rankDisplayStyle': rankDisplayStyle.name,
+        'ttsVoiceSource': ttsVoiceSource,
+        'ttsDeviceVoiceTier': ttsDeviceVoiceTier,
+        'ttsSentencePauseCustom': ttsSentencePauseCustom,
+        'ttsSentencePauseMs': ttsSentencePauseMs,
+        'ttsParagraphPauseCustom': ttsParagraphPauseCustom,
+        'ttsFollowPosition': ttsFollowPosition,
+        'ambientEnabled': ambientEnabled,
+        'ambientMusicEnabled': ambientMusicEnabled,
+        'ambientStartWithReader': ambientStartWithReader,
+        'ambientShuffleMusic': ambientShuffleMusic,
+        'showHighlightColorsInToolbar': showHighlightColorsInToolbar,
+        'toolbarActionsPrimary': toolbarActionsPrimary,
+        'toolbarActionsOverflow': toolbarActionsOverflow,
+        'toolbarActionsHidden': toolbarActionsHidden,
+        'showCoverRibbons': showCoverRibbons,
+        'keepCurrentReadInGrid': keepCurrentReadInGrid,
+        'stackSeries': stackSeries,
+        'mergeDuplicateNovels': mergeDuplicateNovels,
       };
 
   factory ReaderSettings.fromJson(Map<String, dynamic> json) {
@@ -561,7 +672,7 @@ class ReaderSettings {
           ((json['tapScrollFraction'] as num?)?.toDouble() ?? 0.78).clamp(0.3, 0.95),
       speedReadWpm:
           ((json['speedReadWpm'] as num?)?.toInt() ?? 300).clamp(120, 900),
-      ttsRate: ((json['ttsRate'] as num?)?.toDouble() ?? 1.0).clamp(0.75, 2.0),
+      ttsRate: ((json['ttsRate'] as num?)?.toDouble() ?? 1.0).clamp(0.75, 3.0),
       ttsParagraphPauseMs:
           ((json['ttsParagraphPauseMs'] as num?)?.toInt() ?? 350).clamp(0, 1500),
       ttsAutoAdvance: json['ttsAutoAdvance'] as bool? ?? true,
@@ -643,6 +754,35 @@ class ReaderSettings {
         (r) => r.name == json['rankDisplayStyle'],
         orElse: () => RankDisplayStyle.journey,
       ),
+      ttsVoiceSource: json['ttsVoiceSource'] as String? ?? 'device',
+      ttsDeviceVoiceTier: json['ttsDeviceVoiceTier'] as String? ?? 'system',
+      ttsSentencePauseCustom: json['ttsSentencePauseCustom'] as bool? ?? false,
+      ttsSentencePauseMs:
+          ((json['ttsSentencePauseMs'] as num?)?.toInt() ?? 300).clamp(0, 1500),
+      ttsParagraphPauseCustom: json['ttsParagraphPauseCustom'] as bool? ?? false,
+      ttsFollowPosition: json['ttsFollowPosition'] as String? ?? 'center',
+      ambientEnabled: json['ambientEnabled'] as bool? ?? false,
+      ambientMusicEnabled: json['ambientMusicEnabled'] as bool? ?? false,
+      ambientStartWithReader: json['ambientStartWithReader'] as bool? ?? false,
+      ambientShuffleMusic: json['ambientShuffleMusic'] as bool? ?? false,
+      showHighlightColorsInToolbar:
+          json['showHighlightColorsInToolbar'] as bool? ?? true,
+      toolbarActionsPrimary: (json['toolbarActionsPrimary'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const ['copy', 'translate', 'search', 'listen', 'pronounce'],
+      toolbarActionsOverflow: (json['toolbarActionsOverflow'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const ['dictionary', 'lookup', 'character', 'speak', 'speed', 'replace'],
+      toolbarActionsHidden: (json['toolbarActionsHidden'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const [],
+      showCoverRibbons: json['showCoverRibbons'] as bool? ?? true,
+      keepCurrentReadInGrid: json['keepCurrentReadInGrid'] as bool? ?? false,
+      stackSeries: json['stackSeries'] as bool? ?? true,
+      mergeDuplicateNovels: json['mergeDuplicateNovels'] as bool? ?? false,
     );
   }
 }

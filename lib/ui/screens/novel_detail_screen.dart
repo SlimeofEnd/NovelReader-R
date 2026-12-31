@@ -859,6 +859,8 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
                                 ReadingStatus.reading => 'Reading',
                                 ReadingStatus.completed => 'Completed',
                                 ReadingStatus.paused => 'Paused',
+                                ReadingStatus.marinating => 'Marinating',
+                                ReadingStatus.dropped => 'Dropped',
                               }),
                               visualDensity: VisualDensity.compact,
                             ),

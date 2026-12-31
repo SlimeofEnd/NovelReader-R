@@ -92,4 +92,11 @@ Status legend:
 | 82 | Import | `Add a book` step upgrade (`On this device` amber hero `Pick a file` card + `Import a folder` row) | Verified | Widget test + Browser QA | `import_sheet.dart` |
 | 83 | Language | `Vocabulary` `Text size` slider bottom sheet (`80%–140%` + live italic quote preview) scaling list & flashcards | Verified | Widget test + Browser QA | `vocabulary_screen.dart` |
 | 84 | Community | `Channels` community forum | Excluded (Proprietary) | N/A | Requires central server/moderation; offline local `.txt` Term Replacement remains available |
+| 85 | Reader | `BUTTONS ON THE SELECTION TOOLBAR` customizer (`Highlight colours`, `ON THE TOOLBAR`, `UNDER ...`, `HIDDEN`, tap-to-move) | Verified | Unit + Browser QA | `reader_settings_screen.dart`; omits `"Ask Arc"` |
+| 86 | Listening | Expanded `Listening settings` (`VOICE SOURCE` `EXPERIMENTAL` `On device`/`Online`, `SPEED` `0.75×–3×`, `PAUSES` sentence/paragraph, `Character voices`, `FOLLOW POSITION`, `Pronunciation`) | Verified | Unit + Widget + Browser QA | `settings_subscreens.dart`; `ttsRate` raised to `3.0×`; local offline fallback only |
+| 87 | Audio | Dedicated `Background sound` pill-header screen (`Ambient sounds`/`Background music` expandable sliders, `Start with the reader`, `Shuffle music`, `Lower under narration`, `Audio license`) | Verified | Unit + Widget + Browser QA | `background_sound_screen.dart`; clean-room zero copyrighted audio bundled |
+| 88 | Library | `Sort & Filter` bottom sheet (`SHELF`, 6 `SORT LIBRARY` options, `Merge duplicate novels`, `Downloaded only`, `Hide finished`, `SHOW READING STATUS` ribbon chips incl. `Marinating`/`Dropped`, `Ribbons on covers`, `Keep current read in the grid`, `Stack series`, `Find series...`, `Show N titles`) + `Bring your own books` empty state | Verified | Unit + Widget + Browser QA | `library_screen.dart` + `book_cover.dart` ribbons |
+| 89 | Import | `Add a book to` / *`your shelf`* editorial serif + italic header & `startInBookStep` direct entry | Verified | Widget + Browser QA | `import_sheet.dart` |
+| 90 | Monetization | `Wallet` (`coins`, `Daily streak` payouts, `Watch an ad`, `Read to earn`) | Excluded (Commercial/Ads) | N/A | Clean-room design has zero ads, coins, or monetization walls |
+
 

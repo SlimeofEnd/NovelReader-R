@@ -16,6 +16,7 @@ Future<void> showAddImportSheet(
   AppController controller, {
   String initialUrl = '',
   String? sourceHint,
+  bool startInBookStep = false,
   VoidCallback? onOpenChanged,
 }) async {
   onOpenChanged?.call();
@@ -27,6 +28,7 @@ Future<void> showAddImportSheet(
         controller: controller,
         initialUrl: initialUrl,
         sourceHint: sourceHint,
+        startInBookStep: startInBookStep,
         outerContext: context,
       ),
     );
@@ -40,12 +42,14 @@ class _AddImportCardDialog extends StatefulWidget {
     required this.controller,
     required this.initialUrl,
     required this.sourceHint,
+    required this.startInBookStep,
     required this.outerContext,
   });
 
   final AppController controller;
   final String initialUrl;
   final String? sourceHint;
+  final bool startInBookStep;
   final BuildContext outerContext;
 
   @override
@@ -64,7 +68,13 @@ class _AddImportCardDialogState extends State<_AddImportCardDialog> {
   void initState() {
     super.initState();
     _urlCtrl = TextEditingController(text: widget.initialUrl);
-    _step = widget.sourceHint != null ? _AddStep.webNovel : _AddStep.hub;
+    if (widget.startInBookStep) {
+      _step = _AddStep.bookOrFile;
+    } else if (widget.sourceHint != null) {
+      _step = _AddStep.webNovel;
+    } else {
+      _step = _AddStep.hub;
+    }
   }
 
   @override
@@ -496,14 +506,51 @@ class _AddImportCardDialogState extends State<_AddImportCardDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildHeader(
-            palette,
-            eyebrow: 'LIBRARY',
-            title: 'Add a book',
-            onBack: () => setState(() {
-              _step = _AddStep.hub;
-              _errorMsg = null;
-            }),
+          Row(
+            children: [
+              InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => setState(() {
+                  _step = _AddStep.hub;
+                  _errorMsg = null;
+                }),
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: palette.surfaceElevated,
+                    border: Border.all(color: palette.border),
+                  ),
+                  child: Icon(Icons.chevron_left_rounded,
+                      color: palette.text, size: 22),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: RichText(
+                  text: TextSpan(
+                    style: TextStyle(
+                      fontFamily: 'serif',
+                      fontSize: 25,
+                      height: 1.08,
+                      color: palette.text,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    children: [
+                      const TextSpan(text: 'Add a book to\n'),
+                      TextSpan(
+                        text: 'your shelf',
+                        style: TextStyle(
+                          color: palette.accent,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           Text('On this device',

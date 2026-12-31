@@ -96,6 +96,21 @@ After inspecting 10 additional reference screenshots (`Tab bar`, `Add a book`, `
 6. **Clean-room exclusion:** `Channels` community forum excluded (requires central hosted server/moderation); offline local `.txt` Term Replacement remains built in.
 - **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings), `flutter test` (`22/22` passing incl. Phase 10 settings round-trip + cultivation ladder unit test and extended `412×915` widget test), `flutter build web --release` (WASM dry-run OK). Headless browser QA at `412×880` verified all 5 flows with **0 console errors**; fixed `AchievementsScreen` footer wording (`XP to next stage` / `9 realms × 9 stages`) in Cultivation mode and increased `import_sheet.dart` `maxHeight`.
 
+---
+
+## Phase 11 — Selection Toolbar Customizer, Listening Source/Pauses, Background Sound Screen, Library Sort/Filter & Empty State (2026-12-31)
+
+After inspecting 10 more reference screenshots (`BUTTONS ON THE SELECTION TOOLBAR`, 3× `Listening settings`, `Bring your own books` empty state, `Wallet`, 2× `Library` Sort & Filter sheet, `Background sound`, and `Add a book to / your shelf`):
+
+1. **Selection toolbar customizer ([reader_settings_screen.dart](../lib/ui/screens/reader_settings_screen.dart)):** Appended `BUTTONS ON THE SELECTION TOOLBAR` (`Highlight colours` toggle, `ON THE TOOLBAR`, `UNDER ...`, `HIDDEN` buckets with tap-to-move modal picker preserving user order; clean-room: omitted `"Ask Arc"`).
+2. **Listening settings expansion ([settings_subscreens.dart](../lib/ui/screens/settings_subscreens.dart)):** Added `VOICE SOURCE` (`EXPERIMENTAL` pill, `On device`/`Online` toggle with `System voices`/`Natural voices` radios, `Speech engine`, `System voice` picker, and clean-room offline fallback preview card), `SPEED` presets (`0.75×–3×`, raising `ttsRate` max clamp to `3.0`), `PAUSES` (`After a sentence` and `After a paragraph`, `Voice's own` vs `Custom` ms sliders), `Character voices` toggle, `FOLLOW POSITION` (`Center`/`Top`), and `Pronunciation` rules sheet. Fixed `VoiceProfile.tone` → `VoiceProfile.style`.
+3. **Background sound screen ([background_sound_screen.dart](../lib/ui/screens/background_sound_screen.dart) + [settings_screen.dart](../lib/ui/screens/settings_screen.dart)):** Replaced the bottom sheet with a full pill-header screen featuring `Ambient sounds` & `Background music` toggles with expandable Rain/Fireplace/Soft Piano sliders, `Start with the reader`, `Shuffle music`, `Lower under narration`, and a clean-room `Audio license` dialog.
+4. **Library Sort & Filter sheet, cover ribbons & empty state ([library_screen.dart](../lib/ui/screens/library_screen.dart) + [book_cover.dart](../lib/ui/widgets/book_cover.dart) + [novel.dart](../lib/models/novel.dart)):** Added `ReadingStatus.marinating` and `ReadingStatus.dropped`, optional top-left colored status ribbons on `BookCover`, expanded `ShelfSort` (6 modes), built the rich Sort & Filter bottom sheet (`SHELF`, `SORT LIBRARY`, `Merge duplicate novels`, `Downloaded only`, `Hide finished`, `SHOW READING STATUS` ribbon chips, `Ribbons on covers`, `Keep current read in the grid`, `Stack series`, `Find series...`, pinned `Show N titles` CTA), and replaced the empty shelf text with the `Bring your / own books` 3-spine + amber `+` illustration (`Add a book` + `Browse free libraries`).
+5. **Add a book editorial header ([import_sheet.dart](../lib/ui/widgets/import_sheet.dart)):** Added `startInBookStep` parameter and upgraded step 3 to the two-line serif + italic amber `Add a book to / your shelf` header.
+6. **Clean-room exclusion:** `Wallet` (`coins`, `Daily streak` payouts, `Watch an ad`, `Read to earn`) excluded completely — `NovelReader-R` remains ad-free and monetization-free.
+- **Verification & polish:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings), `flutter test` (`23/23` passing), `flutter build web --release` (WASM dry-run OK). Headless browser QA at `412×880` verified all 5 flows with **0 console errors**; fixed empty-shelf hero card hiding (`entries.isNotEmpty`) so `Bring your own books` CTAs appear cleanly above the fold and fixed singular/plural copy for `Downloaded only` / `Hide finished`.
+
+
 
 
 

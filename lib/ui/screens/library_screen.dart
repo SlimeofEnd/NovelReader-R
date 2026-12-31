@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../models/novel.dart';
+import '../../models/settings.dart';
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/book_cover.dart';
+import '../widgets/import_sheet.dart';
 import 'history_screen.dart';
 import 'novel_detail_screen.dart';
 import 'reader_screen.dart';
@@ -22,13 +24,16 @@ enum ShelfFilter {
 }
 
 enum ShelfSort {
-  custom('Manual Order'),
-  recent('Recent'),
-  title('Title'),
-  progress('Progress');
+  recent('Last read', Icons.history_rounded),
+  dateAdded('Date added', Icons.calendar_today_outlined),
+  title('Title', Icons.sort_by_alpha_rounded),
+  chapters('Number of chapters', Icons.format_list_numbered_rounded),
+  source('Source', Icons.dns_outlined),
+  custom('Custom order', Icons.drag_indicator_rounded);
 
-  const ShelfSort(this.label);
+  const ShelfSort(this.label, this.icon);
   final String label;
+  final IconData icon;
 }
 
 enum ShelfViewMode { grid, list, compact }
@@ -49,6 +54,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
   String _query = '';
   bool _searching = false;
   bool _multiSelect = false;
+  bool _downloadedOnly = false;
+  bool _hideFinished = false;
+  final Set<ReadingStatus> _statusFilter = {};
   final Set<String> _selectedIds = {};
   final TextEditingController _searchController = TextEditingController();
 
@@ -64,8 +72,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
     super.dispose();
   }
 
-  List<_ShelfEntry> _buildShelfEntries() {
+  List<_ShelfEntry> _buildShelfEntries({
+    ShelfFilter? filterOverride,
+    bool? downloadedOnlyOverride,
+    bool? hideFinishedOverride,
+    Set<ReadingStatus>? statusOverride,
+    bool? mergeDuplicatesOverride,
+    bool? stackSeriesOverride,
+  }) {
     final c = widget.controller;
+    final filter = filterOverride ?? _filter;
+    final downloadedOnly = downloadedOnlyOverride ?? _downloadedOnly;
+    final hideFinished = hideFinishedOverride ?? _hideFinished;
+    final statuses = statusOverride ?? _statusFilter;
+    final mergeDuplicates =
+        mergeDuplicatesOverride ?? c.settings.mergeDuplicateNovels;
+    final stackSeries = stackSeriesOverride ?? c.settings.stackSeries;
+
     final hiddenCatIds =
         c.categories.where((cat) => cat.isHidden).map((cat) => cat.id).toSet();
     final q = _query.trim().toLowerCase();
@@ -79,7 +102,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
       if (_categoryFilter != null && n.categoryId != _categoryFilter) {
         return false;
       }
-      switch (_filter) {
+      if (downloadedOnly && !n.chapters.any((ch) => ch.isDownloaded)) {
+        return false;
+      }
+      if (hideFinished && n.status == ReadingStatus.completed) {
+        return false;
+      }
+      if (statuses.isNotEmpty && !statuses.contains(n.status)) {
+        return false;
+      }
+      switch (filter) {
         case ShelfFilter.all:
           break;
         case ShelfFilter.webNovels:
@@ -110,6 +142,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
       return true;
     }).toList();
 
+    if (mergeDuplicates) {
+      final seenTitles = <String>{};
+      items = items.where((n) {
+        final key = n.displayTitle.trim().toLowerCase();
+        return seenTitles.add(key);
+      }).toList();
+    }
+
     switch (_sort) {
       case ShelfSort.custom:
         items.sort((a, b) => a.customOrder.compareTo(b.customOrder));
@@ -118,14 +158,20 @@ class _LibraryScreenState extends State<LibraryScreen> {
           (a, b) => (b.lastReadAt ?? DateTime(1970))
               .compareTo(a.lastReadAt ?? DateTime(1970)),
         );
+      case ShelfSort.dateAdded:
+        items.sort((a, b) => b.id.compareTo(a.id));
       case ShelfSort.title:
         items.sort((a, b) =>
             a.displayTitle.toLowerCase().compareTo(b.displayTitle.toLowerCase()));
-      case ShelfSort.progress:
-        items.sort((a, b) => b.progress.compareTo(a.progress));
+      case ShelfSort.chapters:
+        items.sort((a, b) => b.chapters.length.compareTo(a.chapters.length));
+      case ShelfSort.source:
+        items.sort((a, b) => (a.sourceName ?? a.sourceFormat)
+            .toLowerCase()
+            .compareTo((b.sourceName ?? b.sourceFormat).toLowerCase()));
     }
 
-    if (q.isNotEmpty) {
+    if (q.isNotEmpty || !stackSeries) {
       return items.map((n) => _ShelfEntry(primary: n, volumes: [n])).toList();
     }
 
@@ -571,27 +617,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           onTap: _showHistorySheet,
                         ),
                         const SizedBox(width: 6),
-                        PopupMenuButton<ShelfSort>(
-                          tooltip: 'Sort shelf',
-                          onSelected: (v) => setState(() => _sort = v),
-                          itemBuilder: (_) => [
-                            for (final s in ShelfSort.values)
-                              PopupMenuItem(value: s, child: Text(s.label)),
-                          ],
-                          child: Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: palette.surface,
-                              borderRadius: BorderRadius.circular(9),
-                              border: Border.all(color: palette.border),
-                            ),
-                            child: Icon(
-                              Icons.sort_rounded,
-                              size: 16,
-                              color: palette.mutedText,
-                            ),
-                          ),
+                        _shelfToolIcon(
+                          icon: Icons.tune_rounded,
+                          tooltip: 'Sort and filter shelf',
+                          palette: palette,
+                          active: _downloadedOnly ||
+                              _hideFinished ||
+                              _statusFilter.isNotEmpty ||
+                              _sort != ShelfSort.custom,
+                          onTap: () => _showSortFilterSheet(palette),
                         ),
                       ],
                     ),
@@ -809,7 +843,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ),
 
             // Featured "PICKING UP WHERE YOU LEFT OFF" hero card
-            if (recent != null && !_searching)
+            if (recent != null && !_searching && entries.isNotEmpty)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
@@ -1034,17 +1068,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
             // Shelf Content
             if (entries.isEmpty)
-              const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.all(40),
-                  child: Center(
-                    child: Text(
-                      'No matching titles on this shelf.\nTap + to import a link, EPUB, or TXT.',
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                ),
-              )
+              SliverToBoxAdapter(child: _buildEmptyShelfState(palette))
             else if (_viewMode == ShelfViewMode.grid)
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 170),
@@ -1201,6 +1225,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     width: 124,
                     height: 178,
                     seriesCount: entry.volumes.length,
+                    showRibbon: widget.controller.settings.showCoverRibbons,
                     showBadge: !(unread > 0 &&
                             novel.sourceKind == SourceKind.webNovel) &&
                         novel.status != ReadingStatus.completed &&
@@ -1336,6 +1361,445 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ),
     );
   }
+
+  void _showSortFilterSheet(ReaderThemePalette palette) {
+    final c = widget.controller;
+    final darkOnAccent = palette.accent.computeLuminance() > 0.35
+        ? const Color(0xFF1A1510)
+        : Colors.white;
+    final statusOptions = <(ReadingStatus, String, Color)>[
+      (ReadingStatus.reading, 'Reading', const Color(0xFF4F9B66)),
+      (ReadingStatus.marinating, 'Marinating', const Color(0xFFD1873A)),
+      (ReadingStatus.planToRead, 'Plan to read', const Color(0xFF5A80B8)),
+      (ReadingStatus.completed, 'Finished', const Color(0xFFD4A36A)),
+      (ReadingStatus.dropped, 'Dropped', const Color(0xFFC15550)),
+      (ReadingStatus.paused, 'Paused', const Color(0xFF8A857C)),
+    ];
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final s = c.settings;
+          final downloadedCount = c.activeNovels
+              .where((n) => n.chapters.any((ch) => ch.isDownloaded))
+              .length;
+          final finishedCount = c.activeNovels
+              .where((n) => n.status == ReadingStatus.completed)
+              .length;
+          final previewCount = _buildShelfEntries().length;
+
+          void apply(VoidCallback fn) {
+            setState(fn);
+            setSheetState(() {});
+          }
+
+          return SizedBox(
+            height: MediaQuery.of(ctx).size.height * 0.84,
+            child: Column(
+              children: [
+                const SizedBox(height: 10),
+                Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: palette.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+                    children: [
+                      Text(
+                        'SHELF',
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 11,
+                          letterSpacing: 1.5,
+                          color: palette.mutedText,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final opt in const [
+                            (ShelfFilter.all, 'Everything'),
+                            (ShelfFilter.webNovels, 'Web novels'),
+                            (ShelfFilter.books, 'Books'),
+                          ])
+                            ChoiceChip(
+                              label: Text(opt.$2),
+                              selected: _filter == opt.$1,
+                              selectedColor: palette.accent,
+                              labelStyle: TextStyle(
+                                color: _filter == opt.$1
+                                    ? darkOnAccent
+                                    : palette.text,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              onSelected: (_) => apply(() {
+                                _filter = opt.$1;
+                                _categoryFilter = null;
+                              }),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      Text(
+                        'SORT LIBRARY',
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 11,
+                          letterSpacing: 1.5,
+                          color: palette.mutedText,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      for (final sortOpt in ShelfSort.values)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          leading: Icon(
+                            sortOpt.icon,
+                            color: _sort == sortOpt
+                                ? palette.accent
+                                : palette.mutedText,
+                            size: 20,
+                          ),
+                          title: Text(
+                            sortOpt.label,
+                            style: TextStyle(
+                              fontFamily: 'serif',
+                              fontSize: 16,
+                              color: _sort == sortOpt
+                                  ? palette.accent
+                                  : palette.text,
+                            ),
+                          ),
+                          trailing: _sort == sortOpt
+                              ? Icon(Icons.check_rounded,
+                                  color: palette.accent, size: 20)
+                              : null,
+                          onTap: () => apply(() => _sort = sortOpt),
+                        ),
+                      Divider(color: palette.border, height: 26),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Merge duplicate novels'),
+                        subtitle: Text(
+                          'One card when the same title is saved from multiple sources',
+                          style: TextStyle(
+                              color: palette.mutedText, fontSize: 12),
+                        ),
+                        value: s.mergeDuplicateNovels,
+                        onChanged: (v) => apply(() => c.updateSettings(
+                            s.copyWith(mergeDuplicateNovels: v))),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'SHOW',
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 11,
+                          letterSpacing: 1.5,
+                          color: palette.mutedText,
+                        ),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        secondary: Icon(Icons.download_done_rounded,
+                            color: palette.mutedText, size: 20),
+                        title: const Text('Downloaded only'),
+                        subtitle: Text(
+                          '$downloadedCount ${downloadedCount == 1 ? 'novel' : 'novels'} with chapters on this device',
+                          style: TextStyle(
+                              color: palette.mutedText, fontSize: 12),
+                        ),
+                        value: _downloadedOnly,
+                        onChanged: (v) => apply(() => _downloadedOnly = v),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        secondary: Icon(Icons.bookmark_added_outlined,
+                            color: palette.accent, size: 20),
+                        title: const Text('Hide finished'),
+                        subtitle: Text(
+                          '$finishedCount finished ${finishedCount == 1 ? 'title is' : 'titles are'} on the shelf now',
+                          style: TextStyle(
+                              color: palette.mutedText, fontSize: 12),
+                        ),
+                        value: _hideFinished,
+                        onChanged: (v) => apply(() => _hideFinished = v),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'SHOW READING STATUS',
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 11,
+                          letterSpacing: 1.5,
+                          color: palette.mutedText,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final st in statusOptions)
+                            FilterChip(
+                              avatar: Icon(Icons.bookmark_rounded,
+                                  size: 15, color: st.$3),
+                              label: Text(st.$2),
+                              selected: _statusFilter.contains(st.$1),
+                              onSelected: (on) => apply(() {
+                                if (on) {
+                                  _statusFilter.add(st.$1);
+                                } else {
+                                  _statusFilter.remove(st.$1);
+                                }
+                              }),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        secondary: Icon(Icons.bookmark_border_rounded,
+                            color: palette.mutedText, size: 20),
+                        title: const Text('Ribbons on covers'),
+                        value: s.showCoverRibbons,
+                        onChanged: (v) => apply(() =>
+                            c.updateSettings(s.copyWith(showCoverRibbons: v))),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        secondary: Icon(Icons.grid_view_rounded,
+                            color: palette.mutedText, size: 20),
+                        title: const Text('Keep current read in the grid'),
+                        value: s.keepCurrentReadInGrid,
+                        onChanged: (v) => apply(() => c.updateSettings(
+                            s.copyWith(keepCurrentReadInGrid: v))),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        secondary: Icon(Icons.layers_outlined,
+                            color: palette.mutedText, size: 20),
+                        title: const Text('Stack series'),
+                        subtitle: Text(
+                          'One tile for each folder. Off shows every book on its own',
+                          style: TextStyle(
+                              color: palette.mutedText, fontSize: 12),
+                        ),
+                        value: s.stackSeries,
+                        onChanged: (v) => apply(
+                            () => c.updateSettings(s.copyWith(stackSeries: v))),
+                      ),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.auto_awesome_mosaic_outlined,
+                            color: palette.mutedText, size: 20),
+                        title: const Text('Find series...'),
+                        subtitle: Text(
+                          'Group matching multi-volume titles automatically',
+                          style: TextStyle(
+                              color: palette.mutedText, fontSize: 12),
+                        ),
+                        trailing: Icon(Icons.chevron_right_rounded,
+                            color: palette.mutedText),
+                        onTap: () {
+                          final grouped = c.autoDetectSeries();
+                          Navigator.pop(ctx);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                grouped == 0
+                                    ? 'No new multi-volume patterns found.'
+                                    : 'Grouped $grouped books into series.',
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: palette.accent,
+                          foregroundColor: darkOnAccent,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: () => Navigator.pop(ctx),
+                        child: Text(
+                          'Show $previewCount ${previewCount == 1 ? "title" : "titles"}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildEmptyShelfState(ReaderThemePalette palette) {
+    final c = widget.controller;
+    final darkOnAccent = palette.accent.computeLuminance() > 0.35
+        ? const Color(0xFF1A1510)
+        : Colors.white;
+    final hasFilters = _downloadedOnly ||
+        _hideFinished ||
+        _statusFilter.isNotEmpty ||
+        _query.isNotEmpty;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(28, 12, 28, 150),
+      child: Column(
+        children: [
+          RichText(
+            textAlign: TextAlign.center,
+            text: TextSpan(
+              style: TextStyle(
+                fontFamily: 'serif',
+                fontSize: 30,
+                height: 1.08,
+                color: palette.text,
+              ),
+              children: [
+                const TextSpan(text: 'Bring your\n'),
+                TextSpan(
+                  text: 'own books',
+                  style: TextStyle(
+                    color: palette.accent,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 26),
+          // Minimalist 3-spine + amber '+' empty shelf illustration
+          SizedBox(
+            height: 132,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                _spineBox(34, 108, palette),
+                const SizedBox(width: 8),
+                _spineBox(28, 92, palette),
+                const SizedBox(width: 8),
+                _spineBox(34, 124, palette),
+                const SizedBox(width: 8),
+                Container(
+                  width: 34,
+                  height: 98,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: palette.accent.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(5),
+                    border: Border.all(
+                      color: palette.accent.withValues(alpha: 0.65),
+                    ),
+                  ),
+                  child: Icon(Icons.add_rounded,
+                      color: palette.accent, size: 18),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          Text(
+            hasFilters
+                ? 'No titles match your active search or filters.'
+                : 'Sideload an EPUB or TXT — text extracts cleanly, listen-ready, with saved progress. PDF, MOBI, DOCX, and audio adapters are ready.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: palette.mutedText,
+              fontSize: 13.5,
+              height: 1.48,
+            ),
+          ),
+          const SizedBox(height: 22),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: palette.accent,
+              foregroundColor: darkOnAccent,
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 13),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            onPressed: () => showAddImportSheet(
+              context,
+              c,
+              startInBookStep: true,
+            ),
+            icon: const Icon(Icons.folder_outlined, size: 18),
+            label: const Text(
+              'Add a book',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+              side: BorderSide(color: palette.border),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+            ),
+            onPressed: () {
+              final discoverIdx =
+                  c.settings.visibleTabs.indexOf(AppTabId.discover);
+              if (discoverIdx >= 0) c.setTabIndex(discoverIdx);
+            },
+            icon: Icon(Icons.public_rounded, color: palette.text, size: 17),
+            label: Text(
+              'Browse free libraries',
+              style: TextStyle(color: palette.text),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _spineBox(double w, double h, ReaderThemePalette palette) => Container(
+        width: w,
+        height: h,
+        decoration: BoxDecoration(
+          color: palette.surfaceElevated,
+          borderRadius: BorderRadius.circular(5),
+          border: Border.all(color: palette.border),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(width: w * 0.45, height: 1.5, color: palette.border),
+            const SizedBox(height: 5),
+            Container(width: w * 0.35, height: 1.5, color: palette.border),
+          ],
+        ),
+      );
 }
 
 class _ShelfEntry {

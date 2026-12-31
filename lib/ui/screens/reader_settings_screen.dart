@@ -507,6 +507,74 @@ class ReaderSettingsScreen extends StatelessWidget {
                               s.copyWith(holdSelectedTextAction: v)),
                         ),
                       ),
+                      const SizedBox(height: 18),
+                      SubscreenSectionLabel(
+                        'BUTTONS ON THE SELECTION TOOLBAR',
+                        palette: palette,
+                      ),
+                      _card(
+                        palette,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              secondary: Icon(Icons.brush_outlined,
+                                  color: palette.text, size: 20),
+                              title: Text(
+                                'Highlight colours',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w500,
+                                  color: palette.text,
+                                ),
+                              ),
+                              value: s.showHighlightColorsInToolbar,
+                              onChanged: (v) => controller.updateSettings(
+                                s.copyWith(showHighlightColorsInToolbar: v),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            _toolbarBucket(
+                              context,
+                              palette: palette,
+                              title: 'ON THE TOOLBAR',
+                              bucketId: 'primary',
+                              items: s.toolbarActionsPrimary,
+                              highlighted: true,
+                              emptyHint: 'Tap an action below to add here',
+                            ),
+                            const SizedBox(height: 14),
+                            _toolbarBucket(
+                              context,
+                              palette: palette,
+                              title: 'UNDER ...',
+                              bucketId: 'overflow',
+                              items: s.toolbarActionsOverflow,
+                              highlighted: false,
+                              emptyHint: 'No overflow actions',
+                            ),
+                            const SizedBox(height: 14),
+                            _toolbarBucket(
+                              context,
+                              palette: palette,
+                              title: 'HIDDEN',
+                              bucketId: 'hidden',
+                              items: s.toolbarActionsHidden,
+                              highlighted: false,
+                              emptyHint: 'Tap an action to move it here',
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              'Tap any action to move it between the toolbar, overflow menu, or hidden bucket. The toolbar keeps the order you set.',
+                              style: TextStyle(
+                                color: palette.mutedText,
+                                fontSize: 12,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -517,6 +585,192 @@ class ReaderSettingsScreen extends StatelessWidget {
       },
     );
   }
+
+  static const _toolbarLabels = <String, (String, IconData)>{
+    'copy': ('Copy', Icons.copy_rounded),
+    'translate': ('Translate', Icons.translate_rounded),
+    'search': ('Search', Icons.search_rounded),
+    'listen': ('Listen here', Icons.play_circle_outline_rounded),
+    'pronounce': ('Pronounce', Icons.record_voice_over_outlined),
+    'dictionary': ('Dictionary', Icons.menu_book_outlined),
+    'lookup': ('Look up online', Icons.public_rounded),
+    'character': ('Character', Icons.badge_outlined),
+    'speak': ('Speak', Icons.volume_up_outlined),
+    'speed': ('Speed read here', Icons.speed_rounded),
+    'replace': ('Replace', Icons.find_replace_rounded),
+  };
+
+  void _moveToolbarAction(
+    BuildContext context,
+    ReaderThemePalette palette,
+    String actionId,
+    String fromBucket,
+  ) {
+    final label = _toolbarLabels[actionId]?.$1 ?? actionId;
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Move "$label"',
+                style: TextStyle(
+                  fontFamily: 'serif',
+                  fontSize: 20,
+                  color: palette.text,
+                ),
+              ),
+              const SizedBox(height: 10),
+              for (final dest in const [
+                ('primary', 'On the toolbar'),
+                ('overflow', 'Under ...'),
+                ('hidden', 'Hidden'),
+              ])
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    fromBucket == dest.$1
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                    color: fromBucket == dest.$1
+                        ? palette.accent
+                        : palette.mutedText,
+                  ),
+                  title: Text(dest.$2),
+                  onTap: () {
+                    final s = controller.settings;
+                    final primary = List<String>.from(s.toolbarActionsPrimary)
+                      ..remove(actionId);
+                    final overflow = List<String>.from(s.toolbarActionsOverflow)
+                      ..remove(actionId);
+                    final hidden = List<String>.from(s.toolbarActionsHidden)
+                      ..remove(actionId);
+                    switch (dest.$1) {
+                      case 'primary':
+                        primary.add(actionId);
+                      case 'overflow':
+                        overflow.add(actionId);
+                      default:
+                        hidden.add(actionId);
+                    }
+                    controller.updateSettings(
+                      s.copyWith(
+                        toolbarActionsPrimary: primary,
+                        toolbarActionsOverflow: overflow,
+                        toolbarActionsHidden: hidden,
+                      ),
+                    );
+                    Navigator.pop(ctx);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _toolbarBucket(
+    BuildContext context, {
+    required ReaderThemePalette palette,
+    required String title,
+    required String bucketId,
+    required List<String> items,
+    required bool highlighted,
+    required String emptyHint,
+  }) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 10.5,
+              letterSpacing: 1.4,
+              color: palette.mutedText,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: palette.background.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: highlighted
+                    ? palette.accent.withValues(alpha: 0.45)
+                    : palette.border,
+              ),
+            ),
+            child: items.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Center(
+                      child: Text(
+                        emptyHint,
+                        style: TextStyle(
+                          color: palette.mutedText,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ),
+                  )
+                : Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final id in items)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: () => _moveToolbarAction(
+                            context,
+                            palette,
+                            id,
+                            bucketId,
+                          ),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: palette.surfaceElevated,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: palette.border),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  _toolbarLabels[id]?.$2 ??
+                                      Icons.tune_rounded,
+                                  size: 14,
+                                  color: palette.text,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  _toolbarLabels[id]?.$1 ?? id,
+                                  style: TextStyle(
+                                    color: palette.text,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+        ],
+      );
 
   Widget _card(ReaderThemePalette palette, {required Widget child}) =>
       Container(

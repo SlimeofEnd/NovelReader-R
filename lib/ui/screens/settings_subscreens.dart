@@ -18,8 +18,125 @@ class ListeningSettingsScreen extends StatelessWidget {
   const ListeningSettingsScreen({super.key, required this.controller});
   final AppController controller;
 
+  void _showPronunciationSheet(BuildContext context, ReaderThemePalette palette) {
+    final rules = controller.termRules;
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Pronunciation rules',
+                style: TextStyle(
+                  fontFamily: 'serif',
+                  fontSize: 22,
+                  color: palette.text,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Active Term Replacement rules also customize how names and terms are read aloud offline.',
+                style: TextStyle(color: palette.mutedText, fontSize: 13),
+              ),
+              const SizedBox(height: 14),
+              if (rules.isEmpty)
+                Text(
+                  'No pronunciation or replacement rules yet. Open any novel\'s Tools → Term Replacement to add rules.',
+                  style: TextStyle(color: palette.mutedText, fontSize: 13.5),
+                )
+              else
+                for (final r in rules.take(6))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        Icon(
+                          r.enabled
+                              ? Icons.check_circle_outline_rounded
+                              : Icons.pause_circle_outline_rounded,
+                          size: 18,
+                          color: r.enabled ? palette.accent : palette.mutedText,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            '${r.pattern}  →  ${r.replacement}',
+                            style: TextStyle(color: palette.text, fontSize: 14),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Done'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showVoicePicker(BuildContext context, ReaderThemePalette palette) {
+    final s = controller.settings;
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Select narrator voice',
+                style: TextStyle(
+                  fontFamily: 'serif',
+                  fontSize: 22,
+                  color: palette.text,
+                ),
+              ),
+              const SizedBox(height: 10),
+              for (final v in VoiceCatalog.voices)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    s.selectedVoiceId == v.id
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                    color: s.selectedVoiceId == v.id
+                        ? palette.accent
+                        : palette.mutedText,
+                  ),
+                  title: Text(v.name),
+                  subtitle: Text('${v.languageLabel} · ${v.style}'),
+                  onTap: () {
+                    controller.updateSettings(
+                      s.copyWith(selectedVoiceId: v.id),
+                    );
+                    Navigator.pop(ctx);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    const speedPresets = <double>[0.75, 1.0, 1.5, 2.0, 2.5, 3.0];
+
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
@@ -29,6 +146,9 @@ class ListeningSettingsScreen extends StatelessWidget {
           systemBrightness: MediaQuery.platformBrightnessOf(context),
         );
         final voice = VoiceCatalog.byId(s.selectedVoiceId);
+        final isOnline = s.ttsVoiceSource == 'online';
+        final activeRules = controller.termRules.where((r) => r.enabled).length;
+        final totalRules = controller.termRules.length;
 
         return Scaffold(
           backgroundColor: palette.background,
@@ -38,79 +158,248 @@ class ListeningSettingsScreen extends StatelessWidget {
                 PillAppBar(title: 'Listening settings', palette: palette),
                 Expanded(
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 40),
+                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 110),
                     children: [
-                      SubscreenSectionLabel('VOICE & PACING', palette: palette),
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: palette.surface,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: palette.border),
+                      // VOICE SOURCE header + EXPERIMENTAL badge
+                      Row(
+                        children: [
+                          Expanded(
+                            child: SubscreenSectionLabel(
+                              'VOICE SOURCE',
+                              palette: palette,
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: palette.border),
+                              color: palette.surface,
+                            ),
+                            child: Text(
+                              'EXPERIMENTAL',
+                              style: TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 10,
+                                letterSpacing: 1.0,
+                                color: palette.mutedText,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      _segmentBar<String>(
+                        palette: palette,
+                        selected: s.ttsVoiceSource,
+                        options: const [
+                          ('device', 'On device', Icons.phone_android_rounded),
+                          ('online', 'Online', Icons.cloud_outlined),
+                        ],
+                        onChanged: (v) => controller
+                            .updateSettings(s.copyWith(ttsVoiceSource: v)),
+                      ),
+                      const SizedBox(height: 12),
+                      if (!isOnline) ...[
+                        _radioRow(
+                          palette: palette,
+                          icon: Icons.phone_android_rounded,
+                          title: 'System voices',
+                          subtitle: 'Free · built into your device',
+                          selected: s.ttsDeviceVoiceTier == 'system',
+                          onTap: () => controller.updateSettings(
+                            s.copyWith(ttsDeviceVoiceTier: 'system'),
+                          ),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
+                        _radioRow(
+                          palette: palette,
+                          icon: Icons.auto_awesome_outlined,
+                          title: 'Natural voices',
+                          subtitle: 'Download once · works offline',
+                          selected: s.ttsDeviceVoiceTier == 'natural',
+                          onTap: () => controller.updateSettings(
+                            s.copyWith(ttsDeviceVoiceTier: 'natural'),
+                          ),
+                        ),
+                        _navRow(
+                          palette: palette,
+                          icon: Icons.graphic_eq_rounded,
+                          title: 'Speech engine',
+                          subtitle: 'Device default (local TTS adapter)',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  ListeningScreen(controller: controller),
+                            ),
+                          ),
+                        ),
+                        _navRow(
+                          palette: palette,
+                          icon: Icons.record_voice_over_outlined,
+                          title: 'System voice',
+                          subtitle: '${voice.name} · ${voice.languageLabel}',
+                          trailingLabel: 'Change',
+                          onTap: () => _showVoicePicker(context, palette),
+                        ),
+                        const SizedBox(height: 8),
+                        _infoNote(
+                          palette,
+                          Icons.bolt_rounded,
+                          'Works without a connection. Uses more battery.',
+                        ),
+                      ] else ...[
+                        InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () => _showVoicePicker(context, palette),
+                          child: Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: palette.surface,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: palette.border),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Expanded(
-                                  child: Text(
-                                    '${voice.name} · ${voice.languageLabel}',
-                                    style: TextStyle(
-                                      color: palette.text,
-                                      fontSize: 14.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                                TextButton.icon(
-                                  onPressed: () => Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) => ListeningScreen(
-                                        controller: controller,
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            voice.name,
+                                            style: TextStyle(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w600,
+                                              color: palette.text,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            '${voice.style} · ${voice.languageLabel}',
+                                            style: TextStyle(
+                                              color: palette.mutedText,
+                                              fontSize: 12.5,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                  ),
-                                  icon: const Icon(Icons.headphones, size: 17),
-                                  label: const Text('Player'),
+                                    Icon(Icons.chevron_right_rounded,
+                                        color: palette.mutedText),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                _infoNote(
+                                  palette,
+                                  Icons.swap_vert_rounded,
+                                  'If the connection drops, this device\'s local voice reads on seamlessly (clean-room offline fallback).',
+                                ),
+                                const SizedBox(height: 6),
+                                _infoNote(
+                                  palette,
+                                  Icons.data_usage_rounded,
+                                  'Preview mode runs locally — zero proprietary cloud servers or coin billing.',
                                 ),
                               ],
                             ),
-                            Text(
-                              'Speed: ${s.ttsRate.toStringAsFixed(2)}×',
-                              style: TextStyle(
-                                color: palette.mutedText,
-                                fontSize: 12.5,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 6),
+                      _infoNote(
+                        palette,
+                        Icons.info_outline_rounded,
+                        'Changing the source restarts this paragraph.',
+                      ),
+                      const SizedBox(height: 18),
+                      SubscreenSectionLabel('SPEED', palette: palette),
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: palette.surface,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: palette.border),
+                        ),
+                        child: Row(
+                          children: [
+                            for (final rate in speedPresets)
+                              Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: () => controller.updateSettings(
+                                    s.copyWith(ttsRate: rate),
+                                  ),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 10,
+                                    ),
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: (s.ttsRate - rate).abs() < 0.05
+                                          ? palette.accent
+                                              .withValues(alpha: 0.16)
+                                          : palette.surfaceElevated,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: (s.ttsRate - rate).abs() < 0.05
+                                            ? palette.accent
+                                            : Colors.transparent,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      rate == rate.roundToDouble()
+                                          ? '${rate.round()}×'
+                                          : '$rate×',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: (s.ttsRate - rate).abs() < 0.05
+                                            ? (palette.isDark
+                                                ? palette.accent
+                                                : palette.text)
+                                            : palette.mutedText,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
-                            ),
-                            Slider(
-                              value: s.ttsRate,
-                              min: 0.75,
-                              max: 2.0,
-                              divisions: 5,
-                              onChanged: (v) => controller
-                                  .updateSettings(s.copyWith(ttsRate: v)),
-                            ),
-                            Text(
-                              'Paragraph pause: ${s.ttsParagraphPauseMs} ms',
-                              style: TextStyle(
-                                color: palette.mutedText,
-                                fontSize: 12.5,
-                              ),
-                            ),
-                            Slider(
-                              value: s.ttsParagraphPauseMs.toDouble(),
-                              min: 0,
-                              max: 1500,
-                              divisions: 6,
-                              onChanged: (v) => controller.updateSettings(
-                                s.copyWith(ttsParagraphPauseMs: v.round()),
-                              ),
-                            ),
                           ],
                         ),
                       ),
+                      const SizedBox(height: 18),
+                      SubscreenSectionLabel('PAUSES', palette: palette),
+                      _pauseRow(
+                        palette: palette,
+                        label: 'After a sentence',
+                        custom: s.ttsSentencePauseCustom,
+                        ms: s.ttsSentencePauseMs,
+                        onToggleCustom: (v) => controller.updateSettings(
+                          s.copyWith(ttsSentencePauseCustom: v),
+                        ),
+                        onChangedMs: (v) => controller.updateSettings(
+                          s.copyWith(ttsSentencePauseMs: v.round()),
+                        ),
+                      ),
                       const SizedBox(height: 14),
+                      _pauseRow(
+                        palette: palette,
+                        label: 'After a paragraph',
+                        custom: s.ttsParagraphPauseCustom,
+                        ms: s.ttsParagraphPauseMs,
+                        onToggleCustom: (v) => controller.updateSettings(
+                          s.copyWith(ttsParagraphPauseCustom: v),
+                        ),
+                        onChangedMs: (v) => controller.updateSettings(
+                          s.copyWith(ttsParagraphPauseMs: v.round()),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
                       SubscreenSectionLabel('PLAYBACK', palette: palette),
                       SettingsToggleTile(
                         icon: Icons.skip_next_rounded,
@@ -186,14 +475,46 @@ class ListeningSettingsScreen extends StatelessWidget {
                         ),
                       ),
                       SettingsToggleTile(
-                        icon: Icons.record_voice_over_outlined,
-                        title: 'Same voice for everyone',
+                        icon: Icons.theater_comedy_outlined,
+                        title: 'Character voices',
                         subtitle:
-                            'Disable per-character voice aliases during narration',
-                        value: s.ttsSameVoiceForAll,
+                            'Dialogue is read in each character\'s own voice, narration in the narrator\'s.',
+                        value: !s.ttsSameVoiceForAll,
                         palette: palette,
+                        onChanged: (v) => controller.updateSettings(
+                          s.copyWith(ttsSameVoiceForAll: !v),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SubscreenSectionLabel('FOLLOW POSITION', palette: palette),
+                      _segmentBar<String>(
+                        palette: palette,
+                        selected: s.ttsFollowPosition,
+                        options: const [
+                          ('center', 'Center', null),
+                          ('top', 'Top', null),
+                        ],
                         onChanged: (v) => controller
-                            .updateSettings(s.copyWith(ttsSameVoiceForAll: v)),
+                            .updateSettings(s.copyWith(ttsFollowPosition: v)),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Where the sentence being read sits on screen while the page follows the voice.',
+                        style: TextStyle(
+                          color: palette.mutedText,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Divider(color: palette.border),
+                      _navRow(
+                        palette: palette,
+                        icon: Icons.filter_alt_outlined,
+                        title: 'Pronunciation',
+                        subtitle: totalRules == 0
+                            ? 'Manage spoken term replacements'
+                            : '$activeRules of $totalRules active',
+                        onTap: () => _showPronunciationSheet(context, palette),
                       ),
                     ],
                   ),
@@ -205,6 +526,249 @@ class ListeningSettingsScreen extends StatelessWidget {
       },
     );
   }
+
+  Widget _segmentBar<T>({
+    required ReaderThemePalette palette,
+    required T selected,
+    required List<(T, String, IconData?)> options,
+    required ValueChanged<T> onChanged,
+  }) =>
+      Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: palette.border),
+        ),
+        child: Row(
+          children: [
+            for (final opt in options)
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => onChanged(opt.$1),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    decoration: BoxDecoration(
+                      color: selected == opt.$1
+                          ? palette.accent.withValues(alpha: 0.14)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: selected == opt.$1
+                            ? palette.accent
+                            : Colors.transparent,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (opt.$3 != null) ...[
+                          Icon(
+                            opt.$3,
+                            size: 16,
+                            color: selected == opt.$1
+                                ? (palette.isDark
+                                    ? palette.accent
+                                    : palette.text)
+                                : palette.mutedText,
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Text(
+                          opt.$2,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: selected == opt.$1
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: selected == opt.$1
+                                ? (palette.isDark
+                                    ? palette.accent
+                                    : palette.text)
+                                : palette.mutedText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+
+  Widget _pauseRow({
+    required ReaderThemePalette palette,
+    required String label,
+    required bool custom,
+    required int ms,
+    required ValueChanged<bool> onToggleCustom,
+    required ValueChanged<double> onChangedMs,
+  }) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w500,
+                    color: palette.text,
+                  ),
+                ),
+              ),
+              Text(
+                custom ? '$ms ms' : 'Voice\'s own',
+                style: TextStyle(color: palette.mutedText, fontSize: 12.5),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _segmentBar<bool>(
+            palette: palette,
+            selected: custom,
+            options: const [
+              (false, 'Voice\'s own', null),
+              (true, 'Custom', null),
+            ],
+            onChanged: onToggleCustom,
+          ),
+          if (custom)
+            Slider(
+              value: ms.toDouble(),
+              min: 0,
+              max: 1500,
+              divisions: 15,
+              onChanged: onChangedMs,
+            ),
+        ],
+      );
+
+  Widget _radioRow({
+    required ReaderThemePalette palette,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool selected,
+    required VoidCallback onTap,
+  }) =>
+      InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+          child: Row(
+            children: [
+              Icon(icon, color: palette.mutedText, size: 21),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: palette.text,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      style: TextStyle(color: palette.mutedText, fontSize: 12.5),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                selected
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_off,
+                color: selected ? palette.accent : palette.mutedText,
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _navRow({
+    required ReaderThemePalette palette,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    String? trailingLabel,
+    required VoidCallback onTap,
+  }) =>
+      InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 4),
+          child: Row(
+            children: [
+              Icon(icon, color: palette.mutedText, size: 21),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: palette.text,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      style: TextStyle(color: palette.mutedText, fontSize: 12.5),
+                    ),
+                  ],
+                ),
+              ),
+              if (trailingLabel != null) ...[
+                Text(
+                  trailingLabel,
+                  style: TextStyle(
+                    color: palette.accent,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 2),
+              ],
+              Icon(
+                Icons.chevron_right_rounded,
+                color: trailingLabel != null ? palette.accent : palette.mutedText,
+                size: 19,
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _infoNote(ReaderThemePalette palette, IconData icon, String text) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 15, color: palette.mutedText),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                text,
+                style: TextStyle(color: palette.mutedText, fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+      );
 }
 
 // ---------------------------------------------------------------------------

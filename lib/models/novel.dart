@@ -10,6 +10,8 @@ enum ReadingStatus {
   reading,
   completed,
   paused,
+  marinating,
+  dropped,
 }
 
 enum CharacterGender {
