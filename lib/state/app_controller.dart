@@ -1,0 +1,1064 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+
+import '../models/annotations.dart';
+import '../models/backup.dart';
+import '../models/novel.dart';
+import '../models/settings.dart';
+import '../models/stats.dart';
+import '../services/backup_service.dart';
+import '../services/dictionary_service.dart';
+import '../services/epub_parser.dart';
+import '../services/gamification_service.dart';
+import '../services/recap_service.dart';
+import '../services/sample_data.dart';
+import '../services/storage_service.dart';
+import '../services/term_replacer.dart';
+import '../services/translation_service.dart';
+import '../services/tts_engine.dart';
+import '../services/txt_parser.dart';
+import '../services/web_novel_importer.dart';
+
+class AppController extends ChangeNotifier {
+  AppController({
+    StorageService? storage,
+    EpubParser? epubParser,
+    TxtParser? txtParser,
+    WebNovelImporter? webImporter,
+    DictionaryService? dictionaryService,
+    TranslationService? translationService,
+    RecapService? recapService,
+  })  : _storage = storage ?? StorageService(),
+        _epubParser = epubParser ?? const EpubParser(),
+        _txtParser = txtParser ?? const TxtParser(),
+        _webImporter = webImporter ?? WebNovelImporter(),
+        _dictionaryService = dictionaryService ?? DictionaryService(),
+        _translationService = translationService ?? TranslationService(),
+        _recapService = recapService ?? const RecapService() {
+    _tts = SimulatedTtsEngine(
+      onWordTick: _handleTtsWordTick,
+      onParagraphEnd: _handleTtsParagraphEnd,
+      onSleepTimerExpired: _handleSleepTimerExpired,
+    );
+  }
+
+  final StorageService _storage;
+  final EpubParser _epubParser;
+  final TxtParser _txtParser;
+  final WebNovelImporter _webImporter;
+  final DictionaryService _dictionaryService;
+  final TranslationService _translationService;
+  final RecapService _recapService;
+  late final SimulatedTtsEngine _tts;
+
+  bool _initialized = false;
+  bool get initialized => _initialized;
+
+  List<Novel> _novels = [];
+  List<ShelfCategory> _categories = [];
+  List<Highlight> _highlights = [];
+  List<Bookmark> _bookmarks = [];
+  List<ChapterNote> _chapterNotes = [];
+  List<TermRule> _termRules = [];
+  List<GlossaryEntry> _glossary = [];
+  List<VocabCard> _vocab = [];
+  ReadingActivity _activity = const ReadingActivity();
+  ReaderSettings _settings = const ReaderSettings();
+
+  // Active TTS state
+  String? _ttsNovelId;
+  int _ttsChapterIndex = 0;
+  int _ttsParagraphIndex = 0;
+  int _ttsWordIndex = 0;
+  bool _ttsPlaying = false;
+  SleepTimerConfig _sleepTimer = const SleepTimerConfig.off();
+  DateTime? _ttsSessionStart;
+
+  // Reading tab navigation state
+  int _currentTabIndex = 0;
+  int get currentTabIndex => _currentTabIndex;
+  void setTabIndex(int idx) {
+    final max = _settings.visibleTabs.length - 1;
+    final clamped = idx.clamp(0, max);
+    if (clamped == _currentTabIndex) return;
+    _currentTabIndex = clamped;
+    notifyListeners();
+  }
+
+  // Last removed novel id for instant Undo
+  String? _lastRemovedNovelId;
+  String? get lastRemovedNovelId => _lastRemovedNovelId;
+
+  // Getters
+  List<Novel> get allNovels => List.unmodifiable(_novels);
+  List<Novel> get activeNovels => _novels.where((n) => !n.isRemoved).toList()
+    ..sort((a, b) => a.customOrder.compareTo(b.customOrder));
+  List<Novel> get removedNovels => _novels.where((n) => n.isRemoved).toList();
+  List<ShelfCategory> get categories => List.unmodifiable(
+        List<ShelfCategory>.from(_categories)
+          ..sort((a, b) => a.order.compareTo(b.order)),
+      );
+  List<Highlight> get highlights => List.unmodifiable(_highlights);
+  List<Bookmark> get bookmarks => List.unmodifiable(_bookmarks);
+  List<ChapterNote> get chapterNotes => List.unmodifiable(_chapterNotes);
+  List<TermRule> get termRules => List.unmodifiable(_termRules);
+  List<GlossaryEntry> get glossary => List.unmodifiable(_glossary);
+  List<VocabCard> get vocab => List.unmodifiable(_vocab);
+  ReadingActivity get activity => _activity;
+  ReaderSettings get settings => _settings;
+
+  DictionaryService get dictionary => _dictionaryService;
+  RecapService get recapService => _recapService;
+
+  String? get ttsNovelId => _ttsNovelId;
+  int get ttsChapterIndex => _ttsChapterIndex;
+  int get ttsParagraphIndex => _ttsParagraphIndex;
+  int get ttsWordIndex => _ttsWordIndex;
+  bool get ttsPlaying => _ttsPlaying;
+  SleepTimerConfig get sleepTimer => _sleepTimer;
+  int get remainingSleepSeconds => _tts.remainingSleepSeconds;
+  int get remainingSleepChapters => _tts.remainingSleepChapters;
+
+  bool get isLampLitToday =>
+      _activity.lastLampDate == GamificationService.dateKey(DateTime.now());
+
+  Novel? novelById(String id) {
+    for (final n in _novels) {
+      if (n.id == id) return n;
+    }
+    return null;
+  }
+
+  Novel? get mostRecentNovel {
+    final candidates = activeNovels.where((n) => n.lastReadAt != null).toList();
+    if (candidates.isEmpty) {
+      return activeNovels.isNotEmpty ? activeNovels.first : null;
+    }
+    candidates.sort((a, b) => b.lastReadAt!.compareTo(a.lastReadAt!));
+    return candidates.first;
+  }
+
+  Future<void> init() async {
+    final saved = await _storage.loadState();
+    if (saved != null) {
+      try {
+        final backup = AppBackup.fromJson(saved);
+        _novels = List<Novel>.from(backup.novels);
+        _categories = List<ShelfCategory>.from(backup.categories);
+        _highlights = List<Highlight>.from(backup.highlights);
+        _bookmarks = List<Bookmark>.from(backup.bookmarks);
+        _chapterNotes = List<ChapterNote>.from(backup.chapterNotes);
+        _termRules = List<TermRule>.from(backup.termRules);
+        _glossary = List<GlossaryEntry>.from(backup.glossary);
+        _vocab = List<VocabCard>.from(backup.vocab);
+        _activity = backup.activity;
+        _settings = backup.settings ?? const ReaderSettings();
+      } catch (_) {
+        _seedSampleData();
+      }
+    } else {
+      _seedSampleData();
+    }
+    _initialized = true;
+    notifyListeners();
+  }
+
+  void _seedSampleData() {
+    _categories = SampleData.categories();
+    _novels = SampleData.novels();
+    _highlights = SampleData.highlights();
+    _bookmarks = SampleData.bookmarks();
+    _termRules = SampleData.termRules();
+    _glossary = SampleData.glossary();
+    _vocab = SampleData.vocab();
+    _activity = SampleData.activity();
+    _settings = const ReaderSettings();
+  }
+
+  Future<void> _persist() async {
+    final backup = AppBackup(
+      exportedAt: DateTime.now(),
+      scope: BackupScope.full,
+      novels: _novels,
+      categories: _categories,
+      highlights: _highlights,
+      bookmarks: _bookmarks,
+      chapterNotes: _chapterNotes,
+      termRules: _termRules,
+      glossary: _glossary,
+      vocab: _vocab,
+      activity: _activity,
+      settings: _settings,
+    );
+    await _storage.saveState(backup.toJson());
+  }
+
+  void _commit() {
+    notifyListeners();
+    unawaited(_persist());
+  }
+
+  // --- Settings & Themes ---
+
+  void updateSettings(ReaderSettings next) {
+    final themeChanged = next.themePreset != _settings.themePreset;
+    _settings = next;
+    if (themeChanged) {
+      final used = {..._activity.themesUsed, next.themePreset.name}.toList();
+      _activity = _activity.copyWith(themesUsed: used);
+    }
+    if (_currentTabIndex >= _settings.visibleTabs.length) {
+      _currentTabIndex = 0;
+    }
+    _commit();
+  }
+
+  void lightReadingLamp() {
+    final today = GamificationService.dateKey(DateTime.now());
+    final daily = Map<String, DailyStat>.from(_activity.daily);
+    final existing = daily[today] ?? DailyStat(dateKey: today);
+    daily[today] = existing.copyWith(lampLit: true);
+    _activity = _activity.copyWith(daily: daily, lastLampDate: today);
+    _commit();
+  }
+
+  // --- Library CRUD, Categories, Series, History ---
+
+  Future<ImportResult> importWebNovelUrl(String url) async {
+    final result = await _webImporter.importFromUrl(url);
+    final placed = result.novel.copyWith(customOrder: _novels.length);
+    _novels = [..._novels, placed];
+    _commit();
+    return result;
+  }
+
+  Novel importEpubBytes(Uint8List bytes, {String? fallbackTitle}) {
+    final imported = _epubParser.parseBytes(bytes, fallbackTitle: fallbackTitle);
+    final placed = imported.copyWith(customOrder: _novels.length);
+    _novels = [..._novels, placed];
+    _commit();
+    return placed;
+  }
+
+  Novel importTxtContent(String content, {required String title, String author = 'Local Import'}) {
+    final imported = _txtParser.parseText(content, title: title, author: author);
+    final placed = imported.copyWith(customOrder: _novels.length);
+    _novels = [..._novels, placed];
+    _commit();
+    return placed;
+  }
+
+  /// Re-imports local book content while preserving reading position, notes, and bookmarks.
+  Novel reimportBook({
+    required String existingNovelId,
+    required List<Chapter> newChapters,
+    String? newTitle,
+  }) {
+    final idx = _novels.indexWhere((n) => n.id == existingNovelId);
+    if (idx < 0) throw StateError('Book not found');
+    final existing = _novels[idx];
+    final updated = existing.copyWith(
+      title: newTitle ?? existing.title,
+      chapters: newChapters,
+      lastChapterIndex:
+          existing.lastChapterIndex.clamp(0, max(0, newChapters.length - 1)),
+    );
+    _novels = [..._novels]..[idx] = updated;
+    _commit();
+    return updated;
+  }
+
+  void updateNovel(Novel updated) {
+    final idx = _novels.indexWhere((n) => n.id == updated.id);
+    if (idx < 0) return;
+    _novels = [..._novels]..[idx] = updated;
+    _commit();
+  }
+
+  void removeNovel(String novelId) {
+    final idx = _novels.indexWhere((n) => n.id == novelId);
+    if (idx < 0) return;
+    _novels = [..._novels]..[idx] = _novels[idx].copyWith(isRemoved: true);
+    _lastRemovedNovelId = novelId;
+    if (_ttsNovelId == novelId) pauseTts();
+    _commit();
+  }
+
+  void batchRemoveNovels(Iterable<String> novelIds) {
+    final set = novelIds.toSet();
+    _novels = _novels
+        .map((n) => set.contains(n.id) ? n.copyWith(isRemoved: true) : n)
+        .toList();
+    if (_ttsNovelId != null && set.contains(_ttsNovelId)) pauseTts();
+    _commit();
+  }
+
+  void restoreNovel(String novelId) {
+    final idx = _novels.indexWhere((n) => n.id == novelId);
+    if (idx < 0) return;
+    _novels = [..._novels]..[idx] = _novels[idx].copyWith(isRemoved: false);
+    if (_lastRemovedNovelId == novelId) _lastRemovedNovelId = null;
+    _commit();
+  }
+
+  void undoLastRemove() {
+    final id = _lastRemovedNovelId;
+    if (id != null) restoreNovel(id);
+  }
+
+  void reorderNovels(int oldIndex, int newIndex) {
+    final list = activeNovels;
+    if (oldIndex < 0 || oldIndex >= list.length) return;
+    var target = newIndex;
+    if (target > oldIndex) target--;
+    target = target.clamp(0, list.length - 1);
+    final moved = list.removeAt(oldIndex);
+    list.insert(target, moved);
+    final orderMap = <String, int>{
+      for (var i = 0; i < list.length; i++) list[i].id: i,
+    };
+    _novels = _novels
+        .map((n) =>
+            orderMap.containsKey(n.id) ? n.copyWith(customOrder: orderMap[n.id]!) : n)
+        .toList();
+    _commit();
+  }
+
+  void assignCategory(Iterable<String> novelIds, String? categoryId) {
+    final set = novelIds.toSet();
+    _novels = _novels.map((n) {
+      if (!set.contains(n.id)) return n;
+      return categoryId == null
+          ? n.copyWith(clearCategoryId: true)
+          : n.copyWith(categoryId: categoryId);
+    }).toList();
+    _commit();
+  }
+
+  void addCategory(String name) {
+    final clean = name.trim();
+    if (clean.isEmpty) return;
+    final cat = ShelfCategory(
+      id: 'cat-${DateTime.now().microsecondsSinceEpoch}',
+      name: clean,
+      order: _categories.length,
+    );
+    _categories = [..._categories, cat];
+    _commit();
+  }
+
+  void updateCategory(ShelfCategory updated) {
+    final idx = _categories.indexWhere((c) => c.id == updated.id);
+    if (idx < 0) return;
+    _categories = [..._categories]..[idx] = updated;
+    _commit();
+  }
+
+  void deleteCategory(String categoryId) {
+    _categories = _categories.where((c) => c.id != categoryId).toList();
+    _novels = _novels
+        .map((n) =>
+            n.categoryId == categoryId ? n.copyWith(clearCategoryId: true) : n)
+        .toList();
+    if (_settings.startupCategoryId == categoryId) {
+      _settings = _settings.copyWith(clearStartupCategory: true);
+    }
+    _commit();
+  }
+
+  /// Auto-groups ungrouped titles sharing a common prefix or "Vol."/"Book" pattern.
+  int autoDetectSeries() {
+    final grouped = <String, List<Novel>>{};
+    final volRegex = RegExp(
+      r'^(.*?)\s*(?:vol(?:ume)?\.?|book|part|#)\s*(\d+)\s*$',
+      caseSensitive: false,
+    );
+    for (final n in activeNovels) {
+      if (n.seriesId != null) continue;
+      final match = volRegex.firstMatch(n.title.trim());
+      if (match != null) {
+        final key = match.group(1)!.trim().toLowerCase();
+        grouped.putIfAbsent(key, () => []).add(n);
+      }
+    }
+    var updatedCount = 0;
+    final updatedNovels = List<Novel>.from(_novels);
+    for (final entry in grouped.entries) {
+      if (entry.value.length < 2) continue;
+      final seriesId = 'series-${entry.key.replaceAll(RegExp(r'\W+'), '-')}';
+      final seriesTitle =
+          volRegex.firstMatch(entry.value.first.title.trim())!.group(1)!.trim();
+      for (final n in entry.value) {
+        final vol =
+            int.tryParse(volRegex.firstMatch(n.title.trim())!.group(2) ?? '1') ?? 1;
+        final i = updatedNovels.indexWhere((x) => x.id == n.id);
+        if (i >= 0) {
+          updatedNovels[i] = updatedNovels[i].copyWith(
+            seriesId: seriesId,
+            seriesTitle: seriesTitle,
+            volumeNumber: vol,
+          );
+          updatedCount++;
+        }
+      }
+    }
+    if (updatedCount > 0) {
+      _novels = updatedNovels;
+      _commit();
+    }
+    return updatedCount;
+  }
+
+  Novel? pickRandomNovel({Random? random}) {
+    final pool = activeNovels
+        .where((n) => n.status != ReadingStatus.completed)
+        .toList();
+    final source = pool.isNotEmpty ? pool : activeNovels;
+    if (source.isEmpty) return null;
+    return source[(random ?? Random()).nextInt(source.length)];
+  }
+
+  /// Checks updates (simulating appending a new chapter without shifting completed status).
+  void checkUpdatesForNovel(String novelId, {List<Chapter>? incomingChapters}) {
+    final novel = novelById(novelId);
+    if (novel == null) return;
+    final nextIdx = novel.chapters.length;
+    final fetched = incomingChapters ??
+        [
+          Chapter(
+            id: '$novelId-ch-$nextIdx',
+            index: nextIdx,
+            title: 'Chapter ${nextIdx + 1}: New Dispatch',
+            sourceUrl: '${novel.sourceUrl ?? "local"}/ch-${nextIdx + 1}',
+            updatedAt: DateTime.now(),
+            paragraphs: const [
+              'A fresh dispatch arrived at the station just after midnight, bearing the wax seal of the outer harbor.',
+              'Every reader who had paused at the previous finale now had another horizon waiting to open.',
+            ],
+          ),
+        ];
+    final merged = WebNovelImporter.mergeUpdatedChapters(novel, fetched);
+    updateNovel(merged);
+  }
+
+  // --- Reading Progress & Chapter Read State ---
+
+  void saveReadingPosition({
+    required String novelId,
+    required int chapterIndex,
+    required int paragraphIndex,
+    bool markOpened = true,
+  }) {
+    final novel = novelById(novelId);
+    if (novel == null || novel.chapters.isEmpty) return;
+    final clampedCh = chapterIndex.clamp(0, novel.chapters.length - 1);
+    final ch = novel.chapters[clampedCh];
+    final clampedP =
+        ch.paragraphs.isEmpty ? 0 : paragraphIndex.clamp(0, ch.paragraphs.length - 1);
+    final nextStatus =
+        novel.status == ReadingStatus.completed ? ReadingStatus.completed : ReadingStatus.reading;
+    updateNovel(
+      novel.copyWith(
+        lastChapterIndex: clampedCh,
+        lastParagraphIndex: clampedP,
+        lastReadAt: markOpened ? DateTime.now() : novel.lastReadAt,
+        status: nextStatus,
+        hasNewChapters: false,
+      ),
+    );
+  }
+
+  void setChapterRead(String novelId, int chapterIndex, bool isRead) {
+    final novel = novelById(novelId);
+    if (novel == null || chapterIndex < 0 || chapterIndex >= novel.chapters.length) {
+      return;
+    }
+    final ch = novel.chapters[chapterIndex];
+    final wasRead = ch.isRead;
+    final updatedChapters = List<Chapter>.from(novel.chapters);
+    updatedChapters[chapterIndex] = ch.copyWith(isRead: isRead);
+    final allRead = updatedChapters.every((c) => c.isRead);
+    updateNovel(
+      novel.copyWith(
+        chapters: updatedChapters,
+        status: allRead ? ReadingStatus.completed : novel.status,
+      ),
+    );
+    if (isRead && !wasRead) {
+      recordReadingDelta(
+        secondsRead: max(60, ch.estimatedMinutes() * 30),
+        wordsRead: ch.wordCount,
+        chaptersCompleted: 1,
+      );
+    }
+  }
+
+  void recordReadingDelta({
+    int secondsRead = 0,
+    int secondsListened = 0,
+    int wordsRead = 0,
+    int chaptersCompleted = 0,
+    bool speedReadSession = false,
+  }) {
+    final today = GamificationService.dateKey(DateTime.now());
+    final daily = Map<String, DailyStat>.from(_activity.daily);
+    final existing = daily[today] ?? DailyStat(dateKey: today);
+    daily[today] = existing.copyWith(
+      secondsRead: existing.secondsRead + secondsRead,
+      secondsListened: existing.secondsListened + secondsListened,
+      wordsRead: existing.wordsRead + wordsRead,
+      chaptersCompleted: existing.chaptersCompleted + chaptersCompleted,
+      lampLit: existing.lampLit || secondsRead >= 60 || secondsListened >= 60,
+    );
+    _activity = _activity.copyWith(
+      daily: daily,
+      speedReadSessions:
+          _activity.speedReadSessions + (speedReadSession ? 1 : 0),
+    );
+    _commit();
+  }
+
+  // --- Text Processing, Term Replacement & Translation ---
+
+  List<TermRule> termsForNovel(String novelId) =>
+      _termRules.where((t) => t.novelId == novelId).toList();
+
+  String applyTerms(String novelId, String text) =>
+      TermReplacer.apply(text, termsForNovel(novelId));
+
+  void addTermRule(TermRule rule) {
+    _termRules = [..._termRules, rule];
+    _commit();
+  }
+
+  void updateTermRule(TermRule updated) {
+    final idx = _termRules.indexWhere((r) => r.id == updated.id);
+    if (idx < 0) return;
+    _termRules = [..._termRules]..[idx] = updated;
+    _commit();
+  }
+
+  void deleteTermRule(String id) {
+    _termRules = _termRules.where((r) => r.id != id).toList();
+    _commit();
+  }
+
+  int importTermsTxt(String novelId, String rawTxt) {
+    final parsed = TermReplacer.parseTxt(rawTxt, novelId: novelId);
+    if (parsed.isEmpty) return 0;
+    _termRules = [..._termRules, ...parsed];
+    _commit();
+    return parsed.length;
+  }
+
+  String exportTermsTxt(String novelId) =>
+      TermReplacer.exportTxt(termsForNovel(novelId));
+
+  List<GlossaryEntry> glossaryForNovel(String novelId) =>
+      _glossary.where((g) => g.novelId == novelId).toList();
+
+  void addGlossaryEntry(GlossaryEntry entry) {
+    _glossary = [..._glossary, entry];
+    _commit();
+  }
+
+  void updateGlossaryEntry(GlossaryEntry updated) {
+    final idx = _glossary.indexWhere((g) => g.id == updated.id);
+    if (idx < 0) return;
+    _glossary = [..._glossary]..[idx] = updated;
+    _commit();
+  }
+
+  void deleteGlossaryEntries(Iterable<String> ids) {
+    final set = ids.toSet();
+    _glossary = _glossary.where((g) => !set.contains(g.id)).toList();
+    _commit();
+  }
+
+  Future<String> translateParagraph({
+    required String novelId,
+    required int chapterIndex,
+    required int paragraphIndex,
+    bool polish = false,
+  }) async {
+    final novel = novelById(novelId);
+    if (novel == null || chapterIndex >= novel.chapters.length) return '';
+    final ch = novel.chapters[chapterIndex];
+    if (paragraphIndex >= ch.paragraphs.length) return '';
+    final raw = applyTerms(novelId, ch.paragraphs[paragraphIndex]);
+    final res = await _translationService.translateParagraph(
+      raw,
+      settings: _settings,
+      glossary: glossaryForNovel(novelId),
+      polish: polish,
+    );
+    final nextMap = Map<int, String>.from(ch.translatedParagraphs)
+      ..[paragraphIndex] = res.translatedText;
+    final nextChapters = List<Chapter>.from(novel.chapters);
+    nextChapters[chapterIndex] = ch.copyWith(translatedParagraphs: nextMap);
+    updateNovel(novel.copyWith(chapters: nextChapters));
+    return res.translatedText;
+  }
+
+  Future<void> translateNovelTitle(String novelId) async {
+    final novel = novelById(novelId);
+    if (novel == null) return;
+    final g = glossaryForNovel(novelId);
+    final titleRes = await _translationService.translateParagraph(
+      novel.title,
+      settings: _settings,
+      glossary: g,
+    );
+    final synRes = await _translationService.translateParagraph(
+      novel.synopsis,
+      settings: _settings,
+      glossary: g,
+    );
+    updateNovel(
+      novel.copyWith(
+        translatedTitle: titleRes.translatedText,
+        translatedSynopsis: synRes.translatedText,
+        showTranslatedTitle: true,
+      ),
+    );
+  }
+
+  void removeTranslatedTitle(String novelId) {
+    final novel = novelById(novelId);
+    if (novel == null) return;
+    updateNovel(
+      novel.copyWith(
+        clearTranslatedTitle: true,
+        clearTranslatedSynopsis: true,
+        showTranslatedTitle: false,
+      ),
+    );
+  }
+
+  // --- Characters ---
+
+  void upsertCharacter(String novelId, CharacterNote note) {
+    final novel = novelById(novelId);
+    if (novel == null) return;
+    final list = List<CharacterNote>.from(novel.characters);
+    final idx = list.indexWhere((c) => c.id == note.id);
+    if (idx >= 0) {
+      list[idx] = note;
+    } else {
+      list.add(note);
+    }
+    updateNovel(novel.copyWith(characters: list));
+  }
+
+  void deleteCharacter(String novelId, String charId) {
+    final novel = novelById(novelId);
+    if (novel == null) return;
+    updateNovel(
+      novel.copyWith(
+        characters: novel.characters.where((c) => c.id != charId).toList(),
+      ),
+    );
+  }
+
+  // --- Highlights, Bookmarks, Chapter Notes ---
+
+  void addHighlight({
+    required String novelId,
+    required int chapterIndex,
+    required int paragraphIndex,
+    required String quote,
+    required HighlightColor color,
+    String note = '',
+  }) {
+    final hl = Highlight(
+      id: 'hl-${DateTime.now().microsecondsSinceEpoch}',
+      novelId: novelId,
+      chapterIndex: chapterIndex,
+      paragraphIndex: paragraphIndex,
+      quote: quote.trim(),
+      color: color,
+      note: note.trim(),
+      createdAt: DateTime.now(),
+    );
+    _highlights = [hl, ..._highlights];
+    _commit();
+  }
+
+  void updateHighlight(Highlight updated) {
+    final idx = _highlights.indexWhere((h) => h.id == updated.id);
+    if (idx < 0) return;
+    _highlights = [..._highlights]..[idx] = updated;
+    _commit();
+  }
+
+  void deleteHighlight(String id) {
+    _highlights = _highlights.where((h) => h.id != id).toList();
+    _commit();
+  }
+
+  void addBookmark({
+    required String novelId,
+    required int chapterIndex,
+    required int paragraphIndex,
+    required String label,
+    String preview = '',
+  }) {
+    final bm = Bookmark(
+      id: 'bm-${DateTime.now().microsecondsSinceEpoch}',
+      novelId: novelId,
+      chapterIndex: chapterIndex,
+      paragraphIndex: paragraphIndex,
+      label: label.trim().isEmpty ? 'Bookmark' : label.trim(),
+      preview: preview,
+      createdAt: DateTime.now(),
+    );
+    _bookmarks = [bm, ..._bookmarks];
+    _commit();
+  }
+
+  void deleteBookmark(String id) {
+    _bookmarks = _bookmarks.where((b) => b.id != id).toList();
+    _commit();
+  }
+
+  ChapterNote? getChapterNote(String novelId, int chapterIndex) {
+    final key = '$novelId::$chapterIndex';
+    for (final n in _chapterNotes) {
+      if (n.key == key) return n;
+    }
+    return null;
+  }
+
+  void saveChapterNote(String novelId, int chapterIndex, String text) {
+    final key = '$novelId::$chapterIndex';
+    final remaining = _chapterNotes.where((n) => n.key != key).toList();
+    if (text.trim().isNotEmpty) {
+      remaining.add(
+        ChapterNote(
+          novelId: novelId,
+          chapterIndex: chapterIndex,
+          text: text.trim(),
+          updatedAt: DateTime.now(),
+        ),
+      );
+    }
+    _chapterNotes = remaining;
+    _commit();
+  }
+
+  String exportNotebookMarkdown(String novelId) {
+    final novel = novelById(novelId);
+    if (novel == null) return '';
+    final buf = StringBuffer('# ${novel.displayTitle} — Notebook\n')
+      ..writeln('_by ${novel.author}_\n');
+
+    final hls = _highlights.where((h) => h.novelId == novelId).toList();
+    if (hls.isNotEmpty) {
+      buf.writeln('## Highlights');
+      for (final h in hls) {
+        final chTitle = h.chapterIndex < novel.chapters.length
+            ? novel.chapters[h.chapterIndex].title
+            : 'Chapter ${h.chapterIndex + 1}';
+        buf.writeln('- **[${h.color.label}]** ($chTitle): "${h.quote}"');
+        if (h.note.isNotEmpty) buf.writeln('  - Note: ${h.note}');
+      }
+      buf.writeln();
+    }
+
+    final bms = _bookmarks.where((b) => b.novelId == novelId).toList();
+    if (bms.isNotEmpty) {
+      buf.writeln('## Bookmarks');
+      for (final b in bms) {
+        buf.writeln('- **${b.label}** (Chapter ${b.chapterIndex + 1})');
+      }
+      buf.writeln();
+    }
+
+    final notes = _chapterNotes.where((n) => n.novelId == novelId).toList()
+      ..sort((a, b) => a.chapterIndex.compareTo(b.chapterIndex));
+    if (notes.isNotEmpty) {
+      buf.writeln('## Chapter Notes');
+      for (final n in notes) {
+        buf.writeln('### Chapter ${n.chapterIndex + 1}\n${n.text}\n');
+      }
+    }
+    return buf.toString();
+  }
+
+  // --- Vocabulary Flashcards ---
+
+  void addVocabCard({
+    required String word,
+    required String definition,
+    String partOfSpeech = '',
+    String contextSentence = '',
+    String? novelId,
+  }) {
+    final clean = word.trim();
+    if (clean.isEmpty) return;
+    if (_vocab.any((v) => v.word.toLowerCase() == clean.toLowerCase())) return;
+    final card = VocabCard(
+      id: 'vc-${DateTime.now().microsecondsSinceEpoch}',
+      word: clean,
+      definition: definition.trim(),
+      partOfSpeech: partOfSpeech,
+      contextSentence: contextSentence,
+      novelId: novelId,
+      createdAt: DateTime.now(),
+    );
+    _vocab = [card, ..._vocab];
+    _commit();
+  }
+
+  void reviewVocabCard(String id, {required int quality}) {
+    // quality: 0 = Again, 1 = Good, 2 = Easy
+    final idx = _vocab.indexWhere((v) => v.id == id);
+    if (idx < 0) return;
+    final card = _vocab[idx];
+    final nextMastery = quality == 0
+        ? 0
+        : (card.masteryLevel + quality).clamp(0, 5);
+    final days = quality == 0 ? 0 : (nextMastery * 2);
+    _vocab = [..._vocab]
+      ..[idx] = card.copyWith(
+        reviews: card.reviews + 1,
+        masteryLevel: nextMastery,
+        nextReviewAt: DateTime.now().add(Duration(days: days)),
+      );
+    _activity = _activity.copyWith(vocabReviews: _activity.vocabReviews + 1);
+    _commit();
+  }
+
+  void deleteVocabCard(String id) {
+    _vocab = _vocab.where((v) => v.id != id).toList();
+    _commit();
+  }
+
+  // --- Text-to-Speech & Sleep Timer ---
+
+  void startTts({
+    required String novelId,
+    required int chapterIndex,
+    int paragraphIndex = 0,
+    int wordIndex = 0,
+  }) {
+    final novel = novelById(novelId);
+    if (novel == null || novel.chapters.isEmpty) return;
+    final chIdx = chapterIndex.clamp(0, novel.chapters.length - 1);
+    final ch = novel.chapters[chIdx];
+    if (ch.paragraphs.isEmpty) return;
+    final pIdx = paragraphIndex.clamp(0, ch.paragraphs.length - 1);
+
+    _ttsNovelId = novelId;
+    _ttsChapterIndex = chIdx;
+    _ttsParagraphIndex = pIdx;
+    _ttsWordIndex = wordIndex;
+    _ttsPlaying = true;
+    _ttsSessionStart ??= DateTime.now();
+
+    final spokenText = applyTerms(novelId, ch.paragraphs[pIdx]);
+    _tts.startParagraph(
+      paragraphIndex: pIdx,
+      text: spokenText,
+      startWord: wordIndex,
+      rate: _settings.ttsRate,
+      paragraphPauseMs: _settings.ttsParagraphPauseMs,
+    );
+    saveReadingPosition(
+      novelId: novelId,
+      chapterIndex: chIdx,
+      paragraphIndex: pIdx,
+    );
+    notifyListeners();
+  }
+
+  void pauseTts() {
+    _flushListenDuration();
+    _ttsPlaying = false;
+    _tts.pause();
+    notifyListeners();
+  }
+
+  void resumeTts() {
+    final novelId = _ttsNovelId ?? mostRecentNovel?.id;
+    if (novelId == null) return;
+    startTts(
+      novelId: novelId,
+      chapterIndex: _ttsChapterIndex,
+      paragraphIndex: _ttsParagraphIndex,
+      wordIndex: _ttsWordIndex,
+    );
+  }
+
+  void stopTts() {
+    _flushListenDuration();
+    _ttsPlaying = false;
+    _tts.pause();
+    _ttsNovelId = null;
+    notifyListeners();
+  }
+
+  void skipTtsParagraph(int delta) {
+    final novelId = _ttsNovelId;
+    if (novelId == null) return;
+    final novel = novelById(novelId);
+    if (novel == null) return;
+    final ch = novel.chapters[_ttsChapterIndex];
+    final nextP = _ttsParagraphIndex + delta;
+    if (nextP >= 0 && nextP < ch.paragraphs.length) {
+      startTts(novelId: novelId, chapterIndex: _ttsChapterIndex, paragraphIndex: nextP);
+    } else if (nextP >= ch.paragraphs.length && _ttsChapterIndex + 1 < novel.chapters.length) {
+      startTts(novelId: novelId, chapterIndex: _ttsChapterIndex + 1, paragraphIndex: 0);
+    } else if (nextP < 0 && _ttsChapterIndex > 0) {
+      final prevCh = novel.chapters[_ttsChapterIndex - 1];
+      startTts(
+        novelId: novelId,
+        chapterIndex: _ttsChapterIndex - 1,
+        paragraphIndex: max(0, prevCh.paragraphs.length - 1),
+      );
+    }
+  }
+
+  void setSleepTimer(SleepTimerConfig config) {
+    _sleepTimer = config;
+    _tts.configureSleepTimer(config);
+    notifyListeners();
+  }
+
+  VoiceProfile currentVoiceForCurrentParagraph() {
+    final novel = _ttsNovelId != null ? novelById(_ttsNovelId!) : null;
+    if (novel == null || _ttsChapterIndex >= novel.chapters.length) {
+      return VoiceCatalog.byId(_settings.selectedVoiceId);
+    }
+    final ch = novel.chapters[_ttsChapterIndex];
+    if (_ttsParagraphIndex >= ch.paragraphs.length) {
+      return VoiceCatalog.byId(_settings.selectedVoiceId);
+    }
+    return VoiceCatalog.resolveForParagraph(
+      ch.paragraphs[_ttsParagraphIndex],
+      defaultVoiceId: _settings.selectedVoiceId,
+      sameVoiceForAll: _settings.ttsSameVoiceForAll,
+      characters: novel.characters,
+    );
+  }
+
+  void _handleTtsWordTick(int paragraphIndex, int wordIndex) {
+    _ttsParagraphIndex = paragraphIndex;
+    _ttsWordIndex = wordIndex;
+    notifyListeners();
+  }
+
+  void _handleTtsParagraphEnd(int paragraphIndex) {
+    final novelId = _ttsNovelId;
+    if (novelId == null) return;
+    final novel = novelById(novelId);
+    if (novel == null) return;
+    final ch = novel.chapters[_ttsChapterIndex];
+    if (paragraphIndex + 1 < ch.paragraphs.length) {
+      startTts(
+        novelId: novelId,
+        chapterIndex: _ttsChapterIndex,
+        paragraphIndex: paragraphIndex + 1,
+      );
+    } else if (_ttsChapterIndex + 1 < novel.chapters.length) {
+      if (_tts.notifyChapterAdvanced()) {
+        _sleepTimer = const SleepTimerConfig.off();
+        return;
+      }
+      setChapterRead(novelId, _ttsChapterIndex, true);
+      startTts(
+        novelId: novelId,
+        chapterIndex: _ttsChapterIndex + 1,
+        paragraphIndex: 0,
+      );
+    } else {
+      setChapterRead(novelId, _ttsChapterIndex, true);
+      pauseTts();
+    }
+  }
+
+  void _handleSleepTimerExpired() {
+    _flushListenDuration();
+    _ttsPlaying = false;
+    _sleepTimer = const SleepTimerConfig.off();
+    notifyListeners();
+  }
+
+  void _flushListenDuration() {
+    if (_ttsSessionStart == null) return;
+    final secs = DateTime.now().difference(_ttsSessionStart!).inSeconds;
+    _ttsSessionStart = null;
+    if (secs >= 5) {
+      recordReadingDelta(secondsListened: secs);
+    }
+  }
+
+  // --- Backup & Restore ---
+
+  String exportBackupJson({BackupScope scope = BackupScope.full}) {
+    final filteredNovels = switch (scope) {
+      BackupScope.full => _novels,
+      BackupScope.novelsOnly =>
+        _novels.where((n) => n.sourceKind == SourceKind.webNovel).toList(),
+      BackupScope.booksOnly =>
+        _novels.where((n) => n.sourceKind != SourceKind.webNovel).toList(),
+    };
+    _activity = _activity.copyWith(backupsCreated: _activity.backupsCreated + 1);
+    final backup = AppBackup(
+      exportedAt: DateTime.now(),
+      scope: scope,
+      novels: filteredNovels,
+      categories: _categories,
+      highlights: _highlights,
+      bookmarks: _bookmarks,
+      chapterNotes: _chapterNotes,
+      termRules: _termRules,
+      glossary: _glossary,
+      vocab: _vocab,
+      activity: _activity,
+      settings: _settings,
+    );
+    _commit();
+    return BackupService.encodeBackup(backup);
+  }
+
+  void restoreBackupJson(String jsonString, {required RestoreMode mode}) {
+    final backup = BackupService.decodeBackup(jsonString);
+    final current = RestoreSnapshot(
+      novels: _novels,
+      categories: _categories,
+      highlights: _highlights,
+      bookmarks: _bookmarks,
+      chapterNotes: _chapterNotes,
+      termRules: _termRules,
+      glossary: _glossary,
+      vocab: _vocab,
+      activity: _activity,
+      settings: _settings,
+    );
+    final next = BackupService.applyBackup(
+      current: current,
+      backup: backup,
+      mode: mode,
+    );
+    _novels = next.novels;
+    _categories = next.categories;
+    _highlights = next.highlights;
+    _bookmarks = next.bookmarks;
+    _chapterNotes = next.chapterNotes;
+    _termRules = next.termRules;
+    _glossary = next.glossary;
+    _vocab = next.vocab;
+    _activity = next.activity;
+    _settings = next.settings;
+    _commit();
+  }
+
+  @override
+  void dispose() {
+    _tts.dispose();
+    super.dispose();
+  }
+}
