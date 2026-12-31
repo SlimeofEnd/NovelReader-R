@@ -86,3 +86,10 @@ Status legend:
 | 76 | Language | Dedicated `Vocabulary` / `Flashcards` screen with pill segmented toggle (`TT` / cards) & clean empty/caught-up states | Verified | Widget test | `vocabulary_screen.dart` |
 | 77 | App | Polished `Language` picker bottom sheet (`System default` highlighted + 13 language code rows) | Verified | SettingsSheet | Persists preference; English UI + native RTL chapters |
 | 78 | AI | `Local Offline Mode` banner card on `AI features` screen (`Use Offline` button) | Verified | Widget test | Clean-room replacement for proprietary hosted quota banner |
+| 79 | Reader | Dedicated `Reader` preferences pill-header screen (live preview card, `SIZE`, `FONT`, `THEME` strip, `READING MODE`, `CLOCK` + battery, `TEXT STYLE` italic/drop cap/indent/bilingual, `Gestures guide`, swipe/pinch/two-finger/volume keys, `1 tap`/`2 taps` bars, `HOLD SELECTED TEXT` action grid) | Verified | Widget test + Browser QA | `reader_settings_screen.dart`; wired `paragraphIndent` & `tapBarsCount` into `ReaderScreen`; excludes `"Ask Arc"` & server comments |
+| 80 | Web Novel | Dedicated `Update status` pill-header screen (`NEEDS MANUAL CHECKING`, `CHECKED AUTOMATICALLY`, pinned `Check N novels` button) | Verified | Widget test + Browser QA | `update_status_screen.dart` |
+| 81 | Stats | `Your reading so far` rank style picker (`Reader's Journey` vs `Cultivation` 9-realm Xianxia ladder vs `Off`) | Verified | Unit + Widget + Browser QA | `rank_style_screen.dart`; updates `Stats`, `Reading progress` (`realm/stage`), and `Settings` |
+| 82 | Import | `Add a book` step upgrade (`On this device` amber hero `Pick a file` card + `Import a folder` row) | Verified | Widget test + Browser QA | `import_sheet.dart` |
+| 83 | Language | `Vocabulary` `Text size` slider bottom sheet (`80%–140%` + live italic quote preview) scaling list & flashcards | Verified | Widget test + Browser QA | `vocabulary_screen.dart` |
+| 84 | Community | `Channels` community forum | Excluded (Proprietary) | N/A | Requires central server/moderation; offline local `.txt` Term Replacement remains available |
+

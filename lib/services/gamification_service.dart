@@ -29,6 +29,30 @@ class GamificationService {
     'IX',
   ];
 
+  static const List<String> cultivationRealmNames = [
+    'Qi Condensation',
+    'Foundation',
+    'Golden Core',
+    'Nascent Soul',
+    'Soul Formation',
+    'Void Refining',
+    'Body Integration',
+    'Mahayana',
+    'Ascendant',
+  ];
+
+  static const List<String> cultivationEmblems = [
+    '气',
+    '筑',
+    '丹',
+    '婴',
+    '神',
+    '虚',
+    '合',
+    '乘',
+    '仙',
+  ];
+
   static String dateKey(DateTime dt) =>
       '${dt.year.toString().padLeft(4, '0')}-'
       '${dt.month.toString().padLeft(2, '0')}-'
@@ -62,6 +86,12 @@ class GamificationService {
       xpForNextLevel: perLevel,
     );
   }
+
+  static String cultivationName(RankInfo rank) =>
+      cultivationRealmNames[(rank.rankIndex - 1).clamp(0, 8)];
+
+  static String cultivationEmblem(RankInfo rank) =>
+      cultivationEmblems[(rank.rankIndex - 1).clamp(0, 8)];
 
   static int currentStreak(ReadingActivity activity, {DateTime? today}) {
     final base = today ?? DateTime.now();

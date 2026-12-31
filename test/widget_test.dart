@@ -75,10 +75,16 @@ void main() {
     expect(find.text('Reading stats'), findsOneWidget);
     expect(find.text('Custom'), findsOneWidget);
 
-    // Open dedicated Reading progress / Achievements screen (55 badges)
+    // Open dedicated Reading progress / Achievements screen (55 badges) & Rank style picker
     await tester.tap(find.text('Adept').first);
     await tester.pumpAndSettle();
     expect(find.textContaining('/ 55)'), findsOneWidget);
+    await tester.tap(find.byTooltip('Rank theme style'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your reading so far'), findsOneWidget);
+    expect(find.text('CULTIVATION'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
 
@@ -109,11 +115,29 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    // Test floating Add popup from Library before leaving or verify inside Settings flow
+    await openAndBack('Reader preferences', 'THEME');
     await openAndBack('Listening settings', 'PLAYBACK');
     await openAndBack('AI features', 'Local Offline Mode');
-    await openAndBack('Vocabulary', 'Vocabulary');
+    // Vocabulary + Text size slider bottom sheet
+    await tester.scrollUntilVisible(
+      find.text('Vocabulary').first,
+      180,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Vocabulary').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Vocabulary'), findsWidgets);
+    await tester.tap(find.byTooltip('Text size'));
+    await tester.pumpAndSettle();
+    expect(find.text('Text size'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
+
     await openAndBack('Download settings', 'Download ahead');
+    await openAndBack('Update status', 'NEEDS MANUAL CHECKING');
     await openAndBack('Storage', 'Image cache');
     await openAndBack('Reading history', 'Removed');
     await openAndBack('Appearance', 'AMOLED black');
@@ -128,14 +152,15 @@ void main() {
     );
     expect(find.text('Backup & restore'), findsOneWidget);
 
-    // Jump back to Library and verify floating 3-step Add popup
+    // Jump back to Library and verify floating 3-step Add popup ("Add a book" & "Add Novel")
     await tester.tap(find.bySemanticsLabel('Library'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Import web novel or book'));
     await tester.pumpAndSettle();
     expect(find.text('What are you adding?'), findsOneWidget);
-    await tester.tap(find.text('Web novel'));
+    await tester.tap(find.text('Book or file'));
     await tester.pumpAndSettle();
-    expect(find.text('Add Novel'), findsOneWidget);
+    expect(find.text('Add a book'), findsOneWidget);
+    expect(find.text('Pick a file'), findsOneWidget);
   });
 }

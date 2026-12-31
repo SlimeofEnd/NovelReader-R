@@ -216,14 +216,14 @@ class _AddImportCardDialogState extends State<_AddImportCardDialog> {
           child: Container(
             constraints: BoxConstraints(
               maxWidth: 440,
-              maxHeight: MediaQuery.of(context).size.height * 0.72,
+              maxHeight: MediaQuery.of(context).size.height * 0.78,
             ),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(24),
               border: Border.all(color: palette.border),
             ),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
               child: switch (_step) {
                 _AddStep.hub => _buildHub(palette),
                 _AddStep.webNovel => _buildWebNovelStep(palette),
@@ -488,32 +488,76 @@ class _AddImportCardDialogState extends State<_AddImportCardDialog> {
         ],
       );
 
-  Widget _buildBookOrFileStep(ReaderThemePalette palette) => Column(
+  Widget _buildBookOrFileStep(ReaderThemePalette palette) {
+    final darkOnAccent = palette.accent.computeLuminance() > 0.35
+        ? const Color(0xFF1A1510)
+        : Colors.white;
+    return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildHeader(
             palette,
             eyebrow: 'LIBRARY',
-            title: 'Book or file',
+            title: 'Add a book',
             onBack: () => setState(() {
               _step = _AddStep.hub;
               _errorMsg = null;
             }),
           ),
           const SizedBox(height: 12),
-          _actionRow(
-            palette,
-            icon: Icons.upload_file_rounded,
-            title: 'Choose EPUB or TXT file',
-            subtitle: 'On-device pure-Dart parser, offline forever',
+          Text('On this device',
+              style: TextStyle(
+                  color: palette.mutedText,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500)),
+          const SizedBox(height: 8),
+          InkWell(
+            borderRadius: BorderRadius.circular(16),
             onTap: _pickFile,
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: palette.accent,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.menu_book_rounded, color: darkOnAccent, size: 22),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Pick a file',
+                          style: TextStyle(
+                            color: darkOnAccent,
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'EPUB or TXT on this device (PDF, MOBI, DOCX, CBZ/CBR adapters ready)',
+                          style: TextStyle(
+                            color: darkOnAccent.withValues(alpha: 0.8),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
+          const SizedBox(height: 6),
           _actionRow(
             palette,
-            icon: Icons.note_add_outlined,
-            title: 'Quick paste TXT story',
-            subtitle: 'Splits automatically on "Chapter N" headings',
+            icon: Icons.folder_outlined,
+            title: 'Import a folder',
+            subtitle: 'Quick paste TXT or batch folder adapter',
             onTap: () => setState(() => _step = _AddStep.quickPasteTxt),
           ),
           _actionRow(
@@ -599,6 +643,7 @@ class _AddImportCardDialogState extends State<_AddImportCardDialog> {
           ),
         ],
       );
+  }
 
   Widget _buildQuickPasteStep(ReaderThemePalette palette) => Column(
         mainAxisSize: MainAxisSize.min,

@@ -46,6 +46,15 @@ enum AppTabId {
   final String label;
 }
 
+enum RankDisplayStyle {
+  journey('Reader\'s Journey'),
+  cultivation('Cultivation'),
+  off('Off');
+
+  const RankDisplayStyle(this.label);
+  final String label;
+}
+
 enum TranslationProviderKind {
   offlineDemo('Offline Glossary / Demo'),
   openAiCompatible('OpenAI-Compatible (BYOK)'),
@@ -132,6 +141,18 @@ class ReaderSettings {
     this.notifyDownloadComplete = true,
     this.notifyReadingReminders = false,
     this.notifyNewChapters = true,
+    this.paragraphIndent = false,
+    this.clockPosition = 'top',
+    this.showBatteryInReader = false,
+    this.swipeToChangeChapter = true,
+    this.pinchToResizeText = true,
+    this.twoFingerTapAction = 'off',
+    this.twoFingerSwipeAction = 'off',
+    this.volumeKeysAction = 'off',
+    this.tapBarsCount = 1,
+    this.holdSelectedTextAction = 'off',
+    this.vocabTextScale = 1.0,
+    this.rankDisplayStyle = RankDisplayStyle.journey,
   });
 
   final ReaderThemePreset themePreset;
@@ -202,6 +223,18 @@ class ReaderSettings {
   final bool notifyDownloadComplete;
   final bool notifyReadingReminders;
   final bool notifyNewChapters;
+  final bool paragraphIndent;
+  final String clockPosition;
+  final bool showBatteryInReader;
+  final bool swipeToChangeChapter;
+  final bool pinchToResizeText;
+  final String twoFingerTapAction;
+  final String twoFingerSwipeAction;
+  final String volumeKeysAction;
+  final int tapBarsCount;
+  final String holdSelectedTextAction;
+  final double vocabTextScale;
+  final RankDisplayStyle rankDisplayStyle;
 
   ReaderSettings copyWith({
     ReaderThemePreset? themePreset,
@@ -273,6 +306,18 @@ class ReaderSettings {
     bool? notifyDownloadComplete,
     bool? notifyReadingReminders,
     bool? notifyNewChapters,
+    bool? paragraphIndent,
+    String? clockPosition,
+    bool? showBatteryInReader,
+    bool? swipeToChangeChapter,
+    bool? pinchToResizeText,
+    String? twoFingerTapAction,
+    String? twoFingerSwipeAction,
+    String? volumeKeysAction,
+    int? tapBarsCount,
+    String? holdSelectedTextAction,
+    double? vocabTextScale,
+    RankDisplayStyle? rankDisplayStyle,
   }) {
     final nextTabs = visibleTabs ?? this.visibleTabs;
     final clampedTabs = nextTabs.length < 4
@@ -365,6 +410,19 @@ class ReaderSettings {
       notifyReadingReminders:
           notifyReadingReminders ?? this.notifyReadingReminders,
       notifyNewChapters: notifyNewChapters ?? this.notifyNewChapters,
+      paragraphIndent: paragraphIndent ?? this.paragraphIndent,
+      clockPosition: clockPosition ?? this.clockPosition,
+      showBatteryInReader: showBatteryInReader ?? this.showBatteryInReader,
+      swipeToChangeChapter: swipeToChangeChapter ?? this.swipeToChangeChapter,
+      pinchToResizeText: pinchToResizeText ?? this.pinchToResizeText,
+      twoFingerTapAction: twoFingerTapAction ?? this.twoFingerTapAction,
+      twoFingerSwipeAction: twoFingerSwipeAction ?? this.twoFingerSwipeAction,
+      volumeKeysAction: volumeKeysAction ?? this.volumeKeysAction,
+      tapBarsCount: (tapBarsCount ?? this.tapBarsCount).clamp(1, 2),
+      holdSelectedTextAction:
+          holdSelectedTextAction ?? this.holdSelectedTextAction,
+      vocabTextScale: (vocabTextScale ?? this.vocabTextScale).clamp(0.8, 1.4),
+      rankDisplayStyle: rankDisplayStyle ?? this.rankDisplayStyle,
     );
   }
 
@@ -437,6 +495,18 @@ class ReaderSettings {
         'notifyDownloadComplete': notifyDownloadComplete,
         'notifyReadingReminders': notifyReadingReminders,
         'notifyNewChapters': notifyNewChapters,
+        'paragraphIndent': paragraphIndent,
+        'clockPosition': clockPosition,
+        'showBatteryInReader': showBatteryInReader,
+        'swipeToChangeChapter': swipeToChangeChapter,
+        'pinchToResizeText': pinchToResizeText,
+        'twoFingerTapAction': twoFingerTapAction,
+        'twoFingerSwipeAction': twoFingerSwipeAction,
+        'volumeKeysAction': volumeKeysAction,
+        'tapBarsCount': tapBarsCount,
+        'holdSelectedTextAction': holdSelectedTextAction,
+        'vocabTextScale': vocabTextScale,
+        'rankDisplayStyle': rankDisplayStyle.name,
       };
 
   factory ReaderSettings.fromJson(Map<String, dynamic> json) {
@@ -556,6 +626,23 @@ class ReaderSettings {
       notifyDownloadComplete: json['notifyDownloadComplete'] as bool? ?? true,
       notifyReadingReminders: json['notifyReadingReminders'] as bool? ?? false,
       notifyNewChapters: json['notifyNewChapters'] as bool? ?? true,
+      paragraphIndent: json['paragraphIndent'] as bool? ?? false,
+      clockPosition: json['clockPosition'] as String? ?? 'top',
+      showBatteryInReader: json['showBatteryInReader'] as bool? ?? false,
+      swipeToChangeChapter: json['swipeToChangeChapter'] as bool? ?? true,
+      pinchToResizeText: json['pinchToResizeText'] as bool? ?? true,
+      twoFingerTapAction: json['twoFingerTapAction'] as String? ?? 'off',
+      twoFingerSwipeAction: json['twoFingerSwipeAction'] as String? ?? 'off',
+      volumeKeysAction: json['volumeKeysAction'] as String? ?? 'off',
+      tapBarsCount: ((json['tapBarsCount'] as num?)?.toInt() ?? 1).clamp(1, 2),
+      holdSelectedTextAction:
+          json['holdSelectedTextAction'] as String? ?? 'off',
+      vocabTextScale:
+          ((json['vocabTextScale'] as num?)?.toDouble() ?? 1.0).clamp(0.8, 1.4),
+      rankDisplayStyle: RankDisplayStyle.values.firstWhere(
+        (r) => r.name == json['rankDisplayStyle'],
+        orElse: () => RankDisplayStyle.journey,
+      ),
     );
   }
 }

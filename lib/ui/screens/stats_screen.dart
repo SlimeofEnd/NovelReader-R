@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
+import '../../models/settings.dart';
 import '../../models/stats.dart';
 import '../../services/gamification_service.dart';
 import '../../state/app_controller.dart';
@@ -465,127 +466,138 @@ class _StatsScreenState extends State<StatsScreen> {
             ),
             const SizedBox(height: 16),
             // Gold Medal Rank Card (opens AchievementsScreen with 55 badges)
-            InkWell(
-              borderRadius: BorderRadius.circular(18),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => AchievementsScreen(controller: c),
-                ),
-              ),
-              child: Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: palette.surface,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: palette.accent.withValues(alpha: 0.42),
+            if (c.settings.rankDisplayStyle != RankDisplayStyle.off) ...[
+              InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => AchievementsScreen(controller: c),
                   ),
-                  gradient: LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    colors: [
-                      palette.accent.withValues(alpha: 0.14),
-                      palette.surface,
+                ),
+                child: Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: palette.accent.withValues(alpha: 0.42),
+                    ),
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [
+                        palette.accent.withValues(alpha: 0.14),
+                        palette.surface,
+                      ],
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 58,
+                            height: 58,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: RadialGradient(
+                                colors: [
+                                  Color.lerp(palette.accent, Colors.white, 0.35)!,
+                                  palette.accent,
+                                  Color.lerp(palette.accent, Colors.black, 0.35)!,
+                                ],
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: palette.accent.withValues(alpha: 0.35),
+                                  blurRadius: 16,
+                                ),
+                              ],
+                            ),
+                            child: Text(
+                              c.settings.rankDisplayStyle ==
+                                      RankDisplayStyle.cultivation
+                                  ? GamificationService.cultivationEmblem(rank)
+                                  : rank.romanNumeral,
+                              style: const TextStyle(
+                                color: Color(0xFF1A1510),
+                                fontFamily: 'serif',
+                                fontSize: 21,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  c.settings.rankDisplayStyle ==
+                                          RankDisplayStyle.cultivation
+                                      ? 'STAGE ${rank.level}'
+                                      : 'LEVEL ${rank.level}',
+                                  style: TextStyle(
+                                    color: palette.mutedText,
+                                    fontFamily: 'monospace',
+                                    fontSize: 11,
+                                    letterSpacing: 1.5,
+                                  ),
+                                ),
+                                Text(
+                                  c.settings.rankDisplayStyle ==
+                                          RankDisplayStyle.cultivation
+                                      ? GamificationService.cultivationName(rank)
+                                      : rank.rankName,
+                                  style: const TextStyle(
+                                    fontFamily: 'serif',
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(Icons.chevron_right, color: palette.mutedText),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      LinearProgressIndicator(
+                        value: rank.progress,
+                        minHeight: 4,
+                        borderRadius: BorderRadius.circular(4),
+                        backgroundColor: palette.border,
+                        valueColor: AlwaysStoppedAnimation<Color>(palette.accent),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: 12,
+                        runSpacing: 4,
+                        children: [
+                          Text(
+                            '${rank.xpForNextLevel - rank.xpIntoLevel} to ${c.settings.rankDisplayStyle == RankDisplayStyle.cultivation ? 'stage' : 'lvl'} ${rank.level + 1} · $unlockedCount/55 badges',
+                            style: TextStyle(
+                              color: palette.mutedText,
+                              fontSize: 12,
+                            ),
+                          ),
+                          Text(
+                            'Streak · $streak days',
+                            style: TextStyle(
+                              color: palette.mutedText,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 58,
-                          height: 58,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: RadialGradient(
-                              colors: [
-                                Color.lerp(palette.accent, Colors.white, 0.35)!,
-                                palette.accent,
-                                Color.lerp(palette.accent, Colors.black, 0.35)!,
-                              ],
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: palette.accent.withValues(alpha: 0.35),
-                                blurRadius: 16,
-                              ),
-                            ],
-                          ),
-                          child: Text(
-                            rank.romanNumeral,
-                            style: const TextStyle(
-                              color: Color(0xFF1A1510),
-                              fontFamily: 'serif',
-                              fontSize: 21,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'LEVEL ${rank.level}',
-                                style: TextStyle(
-                                  color: palette.mutedText,
-                                  fontFamily: 'monospace',
-                                  fontSize: 11,
-                                  letterSpacing: 1.5,
-                                ),
-                              ),
-                              Text(
-                                rank.rankName,
-                                style: const TextStyle(
-                                  fontFamily: 'serif',
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(Icons.chevron_right, color: palette.mutedText),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    LinearProgressIndicator(
-                      value: rank.progress,
-                      minHeight: 4,
-                      borderRadius: BorderRadius.circular(4),
-                      backgroundColor: palette.border,
-                      valueColor: AlwaysStoppedAnimation<Color>(palette.accent),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      spacing: 12,
-                      runSpacing: 4,
-                      children: [
-                        Text(
-                          '${rank.xpForNextLevel - rank.xpIntoLevel} to lvl ${rank.level + 1} · $unlockedCount/55 badges',
-                          style: TextStyle(
-                            color: palette.mutedText,
-                            fontSize: 12,
-                          ),
-                        ),
-                        Text(
-                          'Streak · $streak days',
-                          style: TextStyle(
-                            color: palette.mutedText,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
               ),
-            ),
-            const SizedBox(height: 14),
+              const SizedBox(height: 14),
+            ],
             // Year in Reading Banner Card
             InkWell(
               borderRadius: BorderRadius.circular(18),

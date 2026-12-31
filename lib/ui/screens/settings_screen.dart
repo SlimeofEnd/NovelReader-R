@@ -11,7 +11,9 @@ import '../../theme/app_theme.dart';
 import 'achievements_screen.dart';
 import 'faq_screen.dart';
 import 'history_screen.dart';
+import 'reader_settings_screen.dart';
 import 'settings_subscreens.dart';
+import 'update_status_screen.dart';
 import 'vocabulary_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -49,108 +51,6 @@ class SettingsScreen extends StatelessWidget {
             child: const Text('Save'),
           ),
         ],
-      ),
-    );
-  }
-
-  void _showReaderPrefsSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => ListenableBuilder(
-        listenable: controller,
-        builder: (ctx, _) {
-          final s = controller.settings;
-          return SizedBox(
-            height: MediaQuery.of(ctx).size.height * 0.72,
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                const Text(
-                  'Reader preferences',
-                  style: TextStyle(fontFamily: 'serif', fontSize: 22, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 12),
-                const Text('Reading mode', style: TextStyle(fontWeight: FontWeight.w600)),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final m in ReadingMode.values)
-                      ChoiceChip(
-                        label: Text(m.label),
-                        selected: s.readingMode == m,
-                        onSelected: (_) => controller
-                            .updateSettings(s.copyWith(readingMode: m)),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                const Text('Font', style: TextStyle(fontWeight: FontWeight.w600)),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final f in ReaderFontOption.values)
-                      ChoiceChip(
-                        label: Text(f.label),
-                        selected: s.fontOption == f,
-                        onSelected: (_) => controller
-                            .updateSettings(s.copyWith(fontOption: f)),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text('Font size: ${s.fontSize.round()} pt'),
-                Slider(
-                  value: s.fontSize,
-                  min: 12,
-                  max: 36,
-                  divisions: 24,
-                  onChanged: (v) =>
-                      controller.updateSettings(s.copyWith(fontSize: v)),
-                ),
-                Text('Line spacing: ${s.lineHeight.toStringAsFixed(2)}'),
-                Slider(
-                  value: s.lineHeight,
-                  min: 1.1,
-                  max: 2.4,
-                  divisions: 13,
-                  onChanged: (v) =>
-                      controller.updateSettings(s.copyWith(lineHeight: v)),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Drop cap on first paragraph'),
-                  value: s.dropCap,
-                  onChanged: (v) =>
-                      controller.updateSettings(s.copyWith(dropCap: v)),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Italicize quoted dialogue'),
-                  value: s.italicDialogue,
-                  onChanged: (v) =>
-                      controller.updateSettings(s.copyWith(italicDialogue: v)),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Show clock & reading strip'),
-                  value: s.showStatusStrip,
-                  onChanged: (v) =>
-                      controller.updateSettings(s.copyWith(showStatusStrip: v)),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Bilingual view'),
-                  value: s.bilingualMode,
-                  onChanged: (v) =>
-                      controller.updateSettings(s.copyWith(bilingualMode: v)),
-                ),
-              ],
-            ),
-          );
-        },
       ),
     );
   }
@@ -728,7 +628,11 @@ class SettingsScreen extends StatelessWidget {
               title: 'Reader preferences',
               subtitle: '${s.readingMode.label} · ${s.fontSize.round()} pt · ${s.fontOption.label}',
               palette: palette,
-              onTap: () => _showReaderPrefsSheet(context),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ReaderSettingsScreen(controller: controller),
+                ),
+              ),
             ),
             _row(
               icon: Icons.record_voice_over_outlined,
@@ -775,7 +679,13 @@ class SettingsScreen extends StatelessWidget {
             _row(
               icon: Icons.workspace_premium_outlined,
               title: 'Reading progress',
-              subtitle: '${rank.rankName} · Level ${rank.level}',
+              subtitle: switch (s.rankDisplayStyle) {
+                RankDisplayStyle.journey =>
+                  '${rank.rankName} · Level ${rank.level}',
+                RankDisplayStyle.cultivation =>
+                  '${GamificationService.cultivationName(rank)} · Stage ${rank.level}',
+                RankDisplayStyle.off => 'Badges only (rank display off)',
+              },
               palette: palette,
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(
@@ -810,14 +720,13 @@ class SettingsScreen extends StatelessWidget {
             _row(
               icon: Icons.sync_rounded,
               title: 'Update status',
-              subtitle: 'Check all web novels for new chapters',
+              subtitle: 'Review web novels & check for new chapters',
               palette: palette,
-              onTap: () {
-                final added = controller.checkAllWebUpdates();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Checked web novels · $added new chapter(s).')),
-                );
-              },
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => UpdateStatusScreen(controller: controller),
+                ),
+              ),
             ),
             _row(
               icon: Icons.storage_rounded,

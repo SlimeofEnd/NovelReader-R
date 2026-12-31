@@ -867,6 +867,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
             ? Color(hls.first.color.colorValue).withValues(alpha: 0.22)
             : Colors.transparent);
 
+    final displayRaw = (settings.paragraphIndent && !novel.rtl && !settings.dropCap)
+        ? '      $raw'
+        : raw;
+
     Widget content;
     if (isTtsHere && settings.ttsHighlightWord) {
       final words = raw.split(RegExp(r'\s+'));
@@ -910,7 +914,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
       );
     } else {
       content = Text(
-        raw,
+        settings.paragraphIndent && !novel.rtl && pIdx > 0
+            ? '      $raw'
+            : displayRaw,
         textDirection: novel.rtl ? TextDirection.rtl : TextDirection.ltr,
         textAlign: settings.justifyText ? TextAlign.justify : TextAlign.start,
         style: baseStyle,
@@ -953,11 +959,17 @@ class _ReaderScreenState extends State<ReaderScreen> {
                       chapterIndex: chapter.index,
                       paragraphIndex: pIdx,
                     );
-                  } else {
+                  } else if (settings.tapBarsCount == 1) {
                     setState(() => _chromeVisible = !_chromeVisible);
                   }
                 },
-                onDoubleTap: () => _showParagraphActions(novel, chapter, pIdx),
+                onDoubleTap: () {
+                  if (settings.tapBarsCount == 2) {
+                    setState(() => _chromeVisible = !_chromeVisible);
+                  } else {
+                    _showParagraphActions(novel, chapter, pIdx);
+                  }
+                },
                 child: Padding(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 2),

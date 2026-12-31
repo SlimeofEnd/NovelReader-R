@@ -31,6 +31,92 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
     _flashcardsMode = widget.startInFlashcards;
   }
 
+  void _showTextSizeSheet(BuildContext context, ReaderThemePalette palette) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => ListenableBuilder(
+        listenable: widget.controller,
+        builder: (ctx, _) {
+          final scale = widget.controller.settings.vocabTextScale;
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Text size',
+                          style: TextStyle(
+                            fontFamily: 'serif',
+                            fontSize: 20,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${(scale * 100).round()}%',
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          color: palette.mutedText,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Text('A',
+                          style: TextStyle(
+                              fontSize: 14, color: palette.mutedText)),
+                      Expanded(
+                        child: Slider(
+                          value: scale,
+                          min: 0.8,
+                          max: 1.4,
+                          divisions: 12,
+                          onChanged: (v) => widget.controller.updateSettings(
+                            widget.controller.settings
+                                .copyWith(vocabTextScale: v),
+                          ),
+                        ),
+                      ),
+                      Text('A', style: TextStyle(fontSize: 22, color: palette.text)),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: palette.surfaceElevated,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: palette.border),
+                    ),
+                    child: Text(
+                      'From your reading: "The lantern flickered as she stepped into the archive."',
+                      style: TextStyle(
+                        fontFamily: 'serif',
+                        fontStyle: FontStyle.italic,
+                        fontSize: 14 * scale,
+                        color: palette.text,
+                        height: 1.45,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -40,6 +126,7 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
           widget.controller.settings,
           systemBrightness: MediaQuery.platformBrightnessOf(context),
         );
+        final scale = widget.controller.settings.vocabTextScale;
         final cards = widget.controller.vocab;
         final dueCards = cards
             .where((c) =>
@@ -65,6 +152,13 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         _modeIcon(
+                          icon: Icons.format_size_rounded,
+                          tooltip: 'Text size',
+                          selected: false,
+                          palette: palette,
+                          onTap: () => _showTextSizeSheet(context, palette),
+                        ),
+                        _modeIcon(
                           icon: Icons.text_fields_rounded,
                           tooltip: 'Vocabulary list',
                           selected: !_flashcardsMode,
@@ -87,8 +181,8 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                 ),
                 Expanded(
                   child: _flashcardsMode
-                      ? _buildFlashcards(dueCards, palette)
-                      : _buildWordList(cards, palette),
+                      ? _buildFlashcards(dueCards, palette, scale)
+                      : _buildWordList(cards, palette, scale),
                 ),
               ],
             ),
@@ -111,8 +205,8 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
           customBorder: const CircleBorder(),
           onTap: onTap,
           child: Container(
-            width: 36,
-            height: 36,
+            width: 34,
+            height: 34,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: selected
@@ -121,14 +215,18 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
             ),
             child: Icon(
               icon,
-              size: 19,
+              size: 18,
               color: selected ? palette.accent : palette.mutedText,
             ),
           ),
         ),
       );
 
-  Widget _buildWordList(List cards, ReaderThemePalette palette) {
+  Widget _buildWordList(
+    List cards,
+    ReaderThemePalette palette,
+    double scale,
+  ) {
     if (cards.isEmpty) {
       return Center(
         child: Padding(
@@ -144,7 +242,7 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: 'serif',
-                  fontSize: 22,
+                  fontSize: 22 * scale,
                   color: palette.text,
                 ),
               ),
@@ -154,7 +252,7 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: palette.mutedText,
-                  fontSize: 13.5,
+                  fontSize: 13.5 * scale,
                   height: 1.45,
                 ),
               ),
@@ -192,7 +290,7 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                           card.word,
                           style: TextStyle(
                             fontFamily: 'serif',
-                            fontSize: 18,
+                            fontSize: 18 * scale,
                             fontWeight: FontWeight.w600,
                             color: palette.text,
                           ),
@@ -202,7 +300,7 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                             card.partOfSpeech,
                             style: TextStyle(
                               fontFamily: 'monospace',
-                              fontSize: 11,
+                              fontSize: 11 * scale,
                               color: palette.accent,
                             ),
                           ),
@@ -213,7 +311,7 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                       card.definition,
                       style: TextStyle(
                         color: palette.mutedText,
-                        fontSize: 13,
+                        fontSize: 13 * scale,
                         height: 1.4,
                       ),
                     ),
@@ -233,7 +331,11 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
     );
   }
 
-  Widget _buildFlashcards(List dueCards, ReaderThemePalette palette) {
+  Widget _buildFlashcards(
+    List dueCards,
+    ReaderThemePalette palette,
+    double scale,
+  ) {
     final darkOnAccent = palette.accent.computeLuminance() > 0.35
         ? const Color(0xFF1A1510)
         : Colors.white;
@@ -253,7 +355,7 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: 'serif',
-                  fontSize: 22,
+                  fontSize: 22 * scale,
                   color: palette.text,
                 ),
               ),
@@ -263,7 +365,7 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: palette.mutedText,
-                  fontSize: 13.5,
+                  fontSize: 13.5 * scale,
                   height: 1.45,
                 ),
               ),
@@ -324,7 +426,7 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontFamily: 'serif',
-                        fontSize: 30,
+                        fontSize: 30 * scale,
                         fontWeight: FontWeight.w600,
                         color: palette.text,
                       ),
@@ -335,7 +437,7 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                         card.definition,
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 16,
+                          fontSize: 16 * scale,
                           color: palette.text,
                           height: 1.5,
                         ),
@@ -346,7 +448,7 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                           '"${card.contextSentence}"',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontSize: 13,
+                            fontSize: 13 * scale,
                             fontStyle: FontStyle.italic,
                             color: palette.mutedText,
                           ),
@@ -355,8 +457,10 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                     ] else
                       Text(
                         'Tap card to reveal definition',
-                        style:
-                            TextStyle(fontSize: 13, color: palette.mutedText),
+                        style: TextStyle(
+                          fontSize: 13 * scale,
+                          color: palette.mutedText,
+                        ),
                       ),
                   ],
                 ),

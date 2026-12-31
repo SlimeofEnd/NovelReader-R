@@ -441,5 +441,44 @@ No stars broke through.
       expect(c.settings.visibleTabs[c.currentTabIndex], AppTabId.settings);
       c.dispose();
     });
+
+    test('Phase 10 settings round-trip and cultivation rank mapping', () {
+      const configured = ReaderSettings(
+        paragraphIndent: true,
+        clockPosition: 'bottom',
+        showBatteryInReader: true,
+        swipeToChangeChapter: false,
+        pinchToResizeText: false,
+        twoFingerTapAction: 'listen',
+        twoFingerSwipeAction: 'brightness',
+        volumeKeysAction: 'pages',
+        tapBarsCount: 2,
+        holdSelectedTextAction: 'define',
+        vocabTextScale: 1.25,
+        rankDisplayStyle: RankDisplayStyle.cultivation,
+      );
+      final rt = ReaderSettings.fromJson(configured.toJson());
+      expect(rt.paragraphIndent, isTrue);
+      expect(rt.clockPosition, 'bottom');
+      expect(rt.showBatteryInReader, isTrue);
+      expect(rt.swipeToChangeChapter, isFalse);
+      expect(rt.pinchToResizeText, isFalse);
+      expect(rt.twoFingerTapAction, 'listen');
+      expect(rt.twoFingerSwipeAction, 'brightness');
+      expect(rt.volumeKeysAction, 'pages');
+      expect(rt.tapBarsCount, 2);
+      expect(rt.holdSelectedTextAction, 'define');
+      expect(rt.vocabTextScale, 1.25);
+      expect(rt.rankDisplayStyle, RankDisplayStyle.cultivation);
+
+      final r1 = GamificationService.computeRank(0);
+      final r9 = GamificationService.computeRank(120 * 80);
+      expect(GamificationService.cultivationName(r1), isNotEmpty);
+      expect(GamificationService.cultivationEmblem(r1), isNotEmpty);
+      expect(
+        GamificationService.cultivationName(r1),
+        isNot(GamificationService.cultivationName(r9)),
+      );
+    });
   });
 }
