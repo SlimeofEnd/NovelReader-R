@@ -1,0 +1,371 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:novel_reader_r/models/annotations.dart';
+import 'package:novel_reader_r/models/backup.dart';
+import 'package:novel_reader_r/models/novel.dart';
+import 'package:novel_reader_r/models/settings.dart';
+import 'package:novel_reader_r/models/stats.dart';
+import 'package:novel_reader_r/services/backup_service.dart';
+import 'package:novel_reader_r/services/dictionary_service.dart';
+import 'package:novel_reader_r/services/epub_parser.dart';
+import 'package:novel_reader_r/services/extension_adapters.dart';
+import 'package:novel_reader_r/services/gamification_service.dart';
+import 'package:novel_reader_r/services/recap_service.dart';
+import 'package:novel_reader_r/services/sample_data.dart';
+import 'package:novel_reader_r/services/term_replacer.dart';
+import 'package:novel_reader_r/services/translation_service.dart';
+import 'package:novel_reader_r/services/tts_engine.dart';
+import 'package:novel_reader_r/services/txt_parser.dart';
+import 'package:novel_reader_r/services/web_novel_importer.dart';
+
+Uint8List _buildSyntheticEpub({String language = 'en'}) {
+  final archive = Archive();
+  void addText(String path, String content) {
+    final bytes = utf8.encode(content);
+    archive.addFile(ArchiveFile(path, bytes.length, bytes));
+  }
+
+  addText('mimetype', 'application/epub+zip');
+  addText(
+    'META-INF/container.xml',
+    '''<?xml version="1.0"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles>
+    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+  </rootfiles>
+</container>''',
+  );
+  addText(
+    'OEBPS/content.opf',
+    '''<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="2.0">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:title>Synthetic Voyage</dc:title>
+    <dc:creator>Ada Tester</dc:creator>
+    <dc:language>$language</dc:language>
+    <dc:description>A tiny test EPUB.</dc:description>
+  </metadata>
+  <manifest>
+    <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+    <item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+    <item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine toc="ncx">
+    <itemref idref="ch1"/>
+    <itemref idref="ch2"/>
+  </spine>
+</package>''',
+  );
+  addText(
+    'OEBPS/toc.ncx',
+    '''<?xml version="1.0"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/">
+  <navMap>
+    <navPoint id="n1"><navLabel><text>Opening Harbor</text></navLabel><content src="ch1.xhtml"/></navPoint>
+    <navPoint id="n2"><navLabel><text>Far Meridian</text></navLabel><content src="ch2.xhtml"/></navPoint>
+  </navMap>
+</ncx>''',
+  );
+  addText(
+    'OEBPS/ch1.xhtml',
+    '<html><head><title>Ch1</title></head><body><h1>One</h1><p>First paragraph of voyage.</p><p>Second line &amp; seal.</p></body></html>',
+  );
+  addText(
+    'OEBPS/ch2.xhtml',
+    '<html><body><h1>Two</h1><p>The compass spun toward the northern meridian.</p></body></html>',
+  );
+  return Uint8List.fromList(ZipEncoder().encode(archive));
+}
+
+void main() {
+  group('EpubParser', () {
+    test('parses metadata, NCX titles, spine order, and XHTML entities', () {
+      final bytes = _buildSyntheticEpub();
+      final novel = const EpubParser().parseBytes(bytes, idOverride: 'epub-test');
+      expect(novel.title, 'Synthetic Voyage');
+      expect(novel.author, 'Ada Tester');
+      expect(novel.sourceFormat, 'EPUB');
+      expect(novel.rtl, isFalse);
+      expect(novel.chapters.length, 2);
+      expect(novel.chapters[0].title, 'Opening Harbor');
+      expect(novel.chapters[1].title, 'Far Meridian');
+      expect(novel.chapters[0].paragraphs.any((p) => p.contains('& seal.')), isTrue);
+    });
+
+    test('marks Arabic EPUB as RTL', () {
+      final bytes = _buildSyntheticEpub(language: 'ar');
+      final novel = const EpubParser().parseBytes(bytes);
+      expect(novel.rtl, isTrue);
+    });
+  });
+
+  group('TxtParser', () {
+    test('splits on chapter headings', () {
+      const sample = '''
+Prologue
+Mist fell over the quay.
+
+Chapter 1: Departure
+The lantern swung once.
+They cast off before dawn.
+
+Chapter 2: Fog Bank
+No stars broke through.
+''';
+      final novel = const TxtParser().parseText(sample, title: 'Harbor Tales');
+      expect(novel.chapters.length, 3);
+      expect(novel.chapters[0].title, 'Prologue');
+      expect(novel.chapters[1].title, 'Chapter 1: Departure');
+      expect(novel.chapters[1].paragraphs.length, 2);
+    });
+
+    test('chunks long headingless text into sections', () {
+      final sample = List.generate(70, (i) => 'Line $i of raw manuscript.').join('\n');
+      final novel = const TxtParser().parseText(sample, title: 'Raw Notes');
+      expect(novel.chapters.length, 3);
+    });
+  });
+
+  group('WebNovelImporter', () {
+    test('imports offline demo:// link', () async {
+      final res = await WebNovelImporter().importFromUrl('demo://starlight-express');
+      expect(res.novel.title, 'Starlight Express');
+      expect(res.novel.sourceKind, SourceKind.webNovel);
+      expect(res.novel.chapters.length, 2);
+    });
+
+    test('mergeUpdatedChapters preserves completed novel position', () {
+      final completed = SampleData.novels().firstWhere((n) => n.id == 'book-orbital-almanac');
+      final updated = WebNovelImporter.mergeUpdatedChapters(
+        completed,
+        const [
+          Chapter(
+            id: 'new-ch',
+            index: 99,
+            title: 'III. Epilogue Transmission',
+            paragraphs: ['Signal received.'],
+          ),
+        ],
+      );
+      expect(updated.chapters.length, completed.chapters.length + 1);
+      expect(updated.lastChapterIndex, completed.lastChapterIndex);
+      expect(updated.lastParagraphIndex, completed.lastParagraphIndex);
+      expect(updated.status, ReadingStatus.completed);
+    });
+  });
+
+  group('TermReplacer', () {
+    test('respects wholeWord, matchCase, enabled, and .txt import/export', () {
+      final rules = TermReplacer.parseTxt(
+        '# comment\nqi=Spirit Energy\nXiao=Lin\n',
+        novelId: 'n1',
+        wholeWord: true,
+      );
+      expect(rules.length, 2);
+      final out = TermReplacer.apply('His qi flowed through equipment. Xiao smiled.', rules);
+      expect(out, 'His Spirit Energy flowed through equipment. Lin smiled.');
+      expect(TermReplacer.exportTxt(rules), contains('qi=Spirit Energy'));
+    });
+  });
+
+  group('Dictionary & Translation', () {
+    test('offline dictionary resolves exact and stemmed words', () {
+      final dict = DictionaryService();
+      expect(dict.lookupOffline('astrolabe')?.partOfSpeech, 'noun');
+      expect(dict.lookupOffline('lanterns')?.word, 'lantern');
+      expect(dict.lookupOffline('xyzzyqq'), isNull);
+    });
+
+    test('glossary prompt honors locked/ignored flags and offline polish works', () async {
+      final glossary = const [
+        GlossaryEntry(
+          id: '1',
+          novelId: 'n',
+          sourceTerm: 'الفانوس',
+          targetTerm: 'the lantern',
+          locked: true,
+        ),
+        GlossaryEntry(
+          id: '2',
+          novelId: 'n',
+          sourceTerm: 'skipme',
+          targetTerm: 'never',
+          ignored: true,
+        ),
+      ];
+      final prompt = TranslationService.buildGlossaryPrompt(glossary);
+      expect(prompt, contains('[LOCKED]'));
+      expect(prompt, isNot(contains('skipme')));
+
+      final res = await TranslationService().translateParagraph(
+        'رأى الفانوس',
+        settings: const ReaderSettings(targetLanguage: 'English'),
+        glossary: glossary,
+        polish: true,
+      );
+      expect(res.polished, isTrue);
+      expect(res.translatedText, contains('the lantern'));
+    });
+  });
+
+  group('RecapService (Spoiler-Free Guarantee)', () {
+    test('never leaks future chapters past current reading horizon', () {
+      final lantern = SampleData.novels().firstWhere((n) => n.id == 'novel-lantern-coast-1');
+      final recap = const RecapService().buildRecap(lantern, upToChapterIndex: 1);
+      final joined = [
+        recap.welcomeBackLine,
+        ...recap.chapterSummaries,
+        ...recap.entities.map((e) => e.name),
+      ].join(' ');
+      expect(joined, isNot(contains('SECRET_FUTURE_TOKEN')));
+      expect(joined, isNot(contains('Rowan')));
+
+      final qa = const RecapService().answerQuestion(
+        lantern,
+        'SECRET_FUTURE_TOKEN Rowan',
+        upToChapterIndex: 1,
+      );
+      expect(qa, isEmpty);
+    });
+  });
+
+  group('TTS & Voices', () {
+    test('resolves character voice by alias unless sameVoiceForAll is enabled', () {
+      final lantern = SampleData.novels().firstWhere((n) => n.id == 'novel-lantern-coast-1');
+      final vChar = VoiceCatalog.resolveForParagraph(
+        '"Hold steady," Miss Vance whispered.',
+        defaultVoiceId: 'en-heart-neural',
+        sameVoiceForAll: false,
+        characters: lantern.characters,
+      );
+      expect(vChar.id, 'en-iris-hd');
+
+      final vSame = VoiceCatalog.resolveForParagraph(
+        '"Hold steady," Miss Vance whispered.',
+        defaultVoiceId: 'en-heart-neural',
+        sameVoiceForAll: true,
+        characters: lantern.characters,
+      );
+      expect(vSame.id, 'en-heart-neural');
+    });
+
+    test('sleep timer stops playback after configured chapter count', () {
+      var expired = false;
+      final engine = SimulatedTtsEngine(onSleepTimerExpired: () => expired = true);
+      engine.configureSleepTimer(const SleepTimerConfig.chapters(2));
+      expect(engine.notifyChapterAdvanced(), isFalse);
+      expect(engine.notifyChapterAdvanced(), isTrue);
+      expect(expired, isTrue);
+      engine.dispose();
+    });
+  });
+
+  group('BackupService Safety', () {
+    test('books-only backup in Replace mode never clears web novels', () {
+      final currentNovels = SampleData.novels();
+      final webCount = currentNovels.where((n) => n.sourceKind == SourceKind.webNovel).length;
+      final booksBackup = AppBackup(
+        exportedAt: DateTime.now(),
+        scope: BackupScope.booksOnly,
+        novels: currentNovels.where((n) => n.sourceKind != SourceKind.webNovel).toList(),
+      );
+      final encoded = BackupService.encodeBackup(booksBackup);
+      final decoded = BackupService.decodeBackup(encoded);
+
+      final result = BackupService.applyBackup(
+        current: RestoreSnapshot(
+          novels: currentNovels,
+          categories: const [],
+          highlights: const [],
+          bookmarks: const [],
+          chapterNotes: const [],
+          termRules: const [],
+          glossary: const [],
+          vocab: const [],
+          activity: const ReadingActivity(),
+          settings: const ReaderSettings(),
+        ),
+        backup: decoded,
+        mode: RestoreMode.replace,
+      );
+      expect(
+        result.novels.where((n) => n.sourceKind == SourceKind.webNovel).length,
+        webCount,
+      );
+    });
+
+    test('Merge mode brings back missing chapters', () {
+      final full = SampleData.novels().first;
+      final trimmed = full.copyWith(chapters: [full.chapters.first]);
+      final backup = AppBackup(
+        exportedAt: DateTime.now(),
+        scope: BackupScope.full,
+        novels: [full],
+      );
+      final result = BackupService.applyBackup(
+        current: RestoreSnapshot(
+          novels: [trimmed],
+          categories: const [],
+          highlights: const [],
+          bookmarks: const [],
+          chapterNotes: const [],
+          termRules: const [],
+          glossary: const [],
+          vocab: const [],
+          activity: const ReadingActivity(),
+          settings: const ReaderSettings(),
+        ),
+        backup: backup,
+        mode: RestoreMode.merge,
+      );
+      expect(result.novels.first.chapters.length, full.chapters.length);
+    });
+  });
+
+  group('Gamification & Settings', () {
+    test('computes 9 ranks x 9 levels and exactly 55 achievements', () {
+      expect(GamificationService.computeRank(0).rankIndex, 1);
+      expect(GamificationService.computeRank(0).level, 1);
+      expect(GamificationService.computeRank(120 * 9).rankIndex, 2);
+      expect(GamificationService.computeRank(120 * 80).rankIndex, 9);
+      expect(GamificationService.computeRank(120 * 80).level, 9);
+
+      final badges = GamificationService.evaluateAchievements(
+        activity: SampleData.activity(),
+        novels: SampleData.novels(),
+        highlights: SampleData.highlights(),
+        bookmarks: SampleData.bookmarks(),
+        vocab: SampleData.vocab(),
+        termRules: SampleData.termRules(),
+      );
+      expect(badges.length, 55);
+      expect(badges.where((b) => b.unlocked).isNotEmpty, isTrue);
+    });
+
+    test('excludes hidden categories from stats', () {
+      final cats = [const ShelfCategory(id: 'secret', name: 'Hidden', isHidden: true)];
+      final novels = [
+        SampleData.novels().first.copyWith(categoryId: 'secret'),
+        SampleData.novels().last.copyWith(clearCategoryId: true),
+      ];
+      expect(GamificationService.visibleForStats(novels, cats).length, 1);
+    });
+
+    test('ReaderSettings clamps font size min to 12pt and omits API keys in JSON', () {
+      const base = ReaderSettings(translationApiKey: 'sk-should-not-export');
+      final clamped = base.copyWith(fontSize: 8.0);
+      expect(clamped.fontSize, 12.0);
+      expect(base.toJson().containsKey('translationApiKey'), isFalse);
+    });
+
+    test('OPDS endpoint security allows LAN http and requires https remotely', () {
+      expect(isAllowedOpdsEndpoint(Uri.parse('http://192.168.1.10:8080/opds')), isTrue);
+      expect(isAllowedOpdsEndpoint(Uri.parse('http://localhost:8080/opds')), isTrue);
+      expect(isAllowedOpdsEndpoint(Uri.parse('https://example.org/opds')), isTrue);
+      expect(isAllowedOpdsEndpoint(Uri.parse('http://example.org/opds')), isFalse);
+    });
+  });
+}

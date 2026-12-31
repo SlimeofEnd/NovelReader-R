@@ -1,0 +1,205 @@
+import 'package:flutter/material.dart';
+
+import '../../models/novel.dart';
+
+/// Tactile cloth-bound book cover fallback with spine crease, format badge,
+/// optional stacked-series silhouette, and slim bottom progress bar.
+class BookCover extends StatelessWidget {
+  const BookCover({
+    super.key,
+    required this.novel,
+    this.width = 112,
+    this.height = 160,
+    this.seriesCount = 1,
+    this.showBadge = true,
+    this.showProgress = true,
+  });
+
+  final Novel novel;
+  final double width;
+  final double height;
+  final int seriesCount;
+  final bool showBadge;
+  final bool showProgress;
+
+  @override
+  Widget build(BuildContext context) {
+    final baseColor = Color(novel.coverColorValue);
+    final darker = Color.lerp(baseColor, Colors.black, 0.35)!;
+    final lighter = Color.lerp(baseColor, Colors.white, 0.14)!;
+    final progress = novel.progress;
+
+    final cover = Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [lighter, baseColor, darker],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.28),
+            blurRadius: 10,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Subtle cloth spine crease on the left edge.
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: 10,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Colors.black.withValues(alpha: 0.38),
+                    Colors.white.withValues(alpha: 0.08),
+                    Colors.transparent,
+                  ],
+                ),
+              ),
+            ),
+          ),
+          // Ornamental hairline frame.
+          Positioned.fill(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 10, 12),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    width: 0.9,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          // Title & author typography.
+          Padding(
+            padding: width < 90
+                ? const EdgeInsets.fromLTRB(13, 10, 12, 10)
+                : const EdgeInsets.fromLTRB(18, 16, 17, 16),
+            child: Column(
+              crossAxisAlignment:
+                  novel.rtl ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                if (showBadge)
+                  Align(
+                    alignment: Alignment.topRight,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.42),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        seriesCount > 1 ? '$seriesCount VOL' : novel.sourceFormat,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: width < 90 ? 7.5 : 9,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  const SizedBox(height: 8),
+                Flexible(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: novel.rtl
+                        ? CrossAxisAlignment.end
+                        : CrossAxisAlignment.start,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          novel.displayTitle,
+                          maxLines: width < 90 ? 2 : 3,
+                          overflow: TextOverflow.ellipsis,
+                          textDirection:
+                              novel.rtl ? TextDirection.rtl : TextDirection.ltr,
+                          style: TextStyle(
+                            color: const Color(0xFFFAF6F0),
+                            fontFamily: 'serif',
+                            fontSize: width < 90 ? 10 : 13.5,
+                            fontWeight: FontWeight.w600,
+                            height: 1.15,
+                          ),
+                        ),
+                      ),
+                      if (height >= 115) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          novel.author,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.72),
+                            fontSize: width < 90 ? 8.5 : 10,
+                            letterSpacing: 0.3,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (showProgress && progress > 0)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 3.5,
+                backgroundColor: Colors.black.withValues(alpha: 0.35),
+                valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFD4A36A)),
+              ),
+            ),
+        ],
+      ),
+    );
+
+    if (seriesCount <= 1) return cover;
+
+    return SizedBox(
+      width: width + 8,
+      height: height + 6,
+      child: Stack(
+        children: [
+          Positioned(
+            right: 0,
+            top: 4,
+            child: Container(
+              width: width - 4,
+              height: height - 2,
+              decoration: BoxDecoration(
+                color: darker,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+              ),
+            ),
+          ),
+          Positioned(left: 0, top: 0, child: cover),
+        ],
+      ),
+    );
+  }
+}
