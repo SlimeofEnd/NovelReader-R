@@ -8,6 +8,7 @@ class SourceDirectoryItem {
     this.iconLetter = 'S',
     this.isFavorite = false,
     this.isCustom = false,
+    this.isHidden = false,
     this.language = 'en',
   });
 
@@ -19,6 +20,7 @@ class SourceDirectoryItem {
   final String iconLetter;
   final bool isFavorite;
   final bool isCustom;
+  final bool isHidden;
   final String language;
 
   SourceDirectoryItem copyWith({
@@ -29,6 +31,7 @@ class SourceDirectoryItem {
     String? iconLetter,
     bool? isFavorite,
     bool? isCustom,
+    bool? isHidden,
     String? language,
   }) =>
       SourceDirectoryItem(
@@ -40,6 +43,7 @@ class SourceDirectoryItem {
         iconLetter: iconLetter ?? this.iconLetter,
         isFavorite: isFavorite ?? this.isFavorite,
         isCustom: isCustom ?? this.isCustom,
+        isHidden: isHidden ?? this.isHidden,
         language: language ?? this.language,
       );
 
@@ -52,6 +56,7 @@ class SourceDirectoryItem {
         'iconLetter': iconLetter,
         'isFavorite': isFavorite,
         'isCustom': isCustom,
+        'isHidden': isHidden,
         'language': language,
       };
 
@@ -65,6 +70,7 @@ class SourceDirectoryItem {
         iconLetter: json['iconLetter'] as String? ?? 'S',
         isFavorite: json['isFavorite'] as bool? ?? false,
         isCustom: json['isCustom'] as bool? ?? false,
+        isHidden: json['isHidden'] as bool? ?? false,
         language: json['language'] as String? ?? 'en',
       );
 }

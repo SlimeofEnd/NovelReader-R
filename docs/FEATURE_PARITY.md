@@ -104,6 +104,7 @@ Status legend:
 | 94 | Reader | Expanded `Reader` preferences (`Match device`, `ALIGN`, `PARAGRAPH SPACING`, `LINE SPACING`, `MARGIN`, `TOP & BOTTOM`, `CHAPTER-END NOTE`, `PAGE LABELS`, `CHAPTER LENGTH`, `AUTO-TURN`, `SCREEN READER TOOLBAR`, `INFINITE SCROLL`, `TAP SCROLL` up to `100%`, `TAP ZONES`) | Verified | Unit + Browser QA | `reader_settings_screen.dart` + `settings.dart` |
 | 95 | Web Novel | `Update status` pill-header screen visual parity re-check | Verified | Widget + Browser QA | Already matched Phase 10 (`update_status_screen.dart`) |
 | 96 | Account | Cloud `Account` screen (`Signed in · Library synced`, email, `Name effect`, `Wardrobe`) | Excluded (Proprietary/Account) | N/A | Clean-room local-only app with zero accounts, cloud sync, or cosmetic monetization |
-
-
-
+| 97 | Discover | Collapsible language sections (`English`/`EN`, `Japanese`/`JA`), `Top picks`, `Custom`, collapsible `Hidden N` section (hide/unhide in `Edit` mode), and bottom 3 action cards (`Add a custom source`, `Open web browser`, `Request a source`) | Verified | Unit + Widget + Browser QA | `discover_screen.dart` + `source_item.dart` (`isHidden`) |
+| 98 | Browser | Cross-platform clean-room `InAppBrowserScreen` (pill URL bar w/ lock, ellipsis, shield, reload; real `<`/`>` history stack; amber `Add to favorite source` / `Add to Library` toggle; pure-Flutter live HTTP HTML reader + offline `demo://` storefront) | Verified | Unit + Widget + Browser QA | `in_app_browser_screen.dart`; avoids platform-breaking WebView plugins in desktop/web CI |
+| 99 | Browser | `Add Novel` detection bottom sheet (URL field + paste + amber `Go`, `BookCover` preview card, chapter count, pinned amber `Add to Library`, floating snackbar above bottom bar & auto-dismiss on close) | Verified | Widget + Browser QA | `in_app_browser_screen.dart` + `import_sheet.dart` |
+| 100 | Sources | Commercial aggregator, ad-walled, & pirate/profanity scraper sites | Excluded (Legal/Clean-Room) | N/A | Only open-fiction, public-domain, and user-supplied public URLs included |

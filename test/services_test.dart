@@ -551,5 +551,42 @@ No stars broke through.
       expect(rt.tapZonesMode, 'both');
       expect(rt.tapScrollFraction, 1.0);
     });
+
+    test('Phase 13 source hide/favorite toggle and browser novel import', () async {
+      final c = AppController(
+        storage: StorageService(backend: InMemoryStorageBackend()),
+      );
+      await c.init();
+      final src = c.sources.first;
+      expect(src.isHidden, isFalse);
+      c.toggleSourceHidden(src.id);
+      expect(c.sources.firstWhere((s) => s.id == src.id).isHidden, isTrue);
+
+      final roundTrip = src.copyWith(isHidden: true).toJson();
+      expect(roundTrip['isHidden'], isTrue);
+
+      final addedFav = c.toggleOrAddFavoriteSource(
+        url: 'https://example-fiction.org',
+        name: 'Example Fiction',
+      );
+      expect(addedFav, isTrue);
+      expect(c.isSourceFavoritedUrl('https://example-fiction.org'), isTrue);
+
+      final beforeCount = c.activeNovels.length;
+      c.addImportedNovel(
+        Novel(
+          id: 'browser-test-1',
+          title: 'Clockwork Harbor',
+          author: 'Test Author',
+          synopsis: '',
+          chapters: const [],
+          sourceKind: SourceKind.webNovel,
+          sourceFormat: 'WEB',
+          addedAt: DateTime.now(),
+        ),
+      );
+      expect(c.activeNovels.length, beforeCount + 1);
+      c.dispose();
+    });
   });
 }

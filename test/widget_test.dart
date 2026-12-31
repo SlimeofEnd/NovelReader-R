@@ -67,6 +67,27 @@ void main() {
     expect(find.text('Top picks'), findsOneWidget);
     expect(find.text('Royal Road'), findsOneWidget);
 
+    // Tap Offline Demo Feed -> opens InAppBrowserScreen -> select book -> Add Novel sheet -> Library
+    await tester.tap(find.text('Offline Demo Feed'));
+    await tester.pumpAndSettle();
+    expect(find.text('Featured Fiction'), findsOneWidget);
+    await tester.tap(find.text('The Clockwork Meridian').last);
+    await tester.pumpAndSettle();
+    expect(find.text('SYNOPSIS'), findsOneWidget);
+    await tester.tap(find.text('Add to Library'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add Novel'), findsOneWidget);
+    await tester.tap(find.text('Add to Library').last);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Added "The Clockwork Meridian" to Library'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
     // Stats tab
     await tester.tap(find.bySemanticsLabel('Stats'));
     await tester.pumpAndSettle();

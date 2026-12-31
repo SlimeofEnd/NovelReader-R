@@ -558,6 +558,68 @@ class AppController extends ChangeNotifier {
     _commit();
   }
 
+  void toggleSourceHidden(String sourceId) {
+    _sources = _sources
+        .map((s) => s.id == sourceId ? s.copyWith(isHidden: !s.isHidden) : s)
+        .toList();
+    _commit();
+  }
+
+  /// Toggles favorite for an existing source matching [url], or adds it as a
+  /// favorited custom source if opened from an arbitrary URL in the browser.
+  bool toggleOrAddFavoriteSource({required String url, String? name}) {
+    final cleanUrl = url.trim();
+    final uri = Uri.tryParse(cleanUrl);
+    final domain =
+        (uri != null && uri.host.isNotEmpty) ? uri.host.toLowerCase() : cleanUrl;
+    final existingIdx = _sources.indexWhere(
+      (s) =>
+          s.baseUrl.toLowerCase() == cleanUrl.toLowerCase() ||
+          (domain.isNotEmpty && s.domain.toLowerCase() == domain),
+    );
+    if (existingIdx >= 0) {
+      final current = _sources[existingIdx];
+      final nextFav = !current.isFavorite;
+      _sources = [..._sources]..[existingIdx] = current.copyWith(isFavorite: nextFav);
+      _commit();
+      return nextFav;
+    }
+    final cleanName = (name != null && name.trim().isNotEmpty) ? name.trim() : domain;
+    if (cleanName.isEmpty) return false;
+    final item = SourceDirectoryItem(
+      id: 'src-custom-${DateTime.now().microsecondsSinceEpoch}',
+      name: cleanName,
+      domain: domain,
+      baseUrl: cleanUrl,
+      badgeColorValue: 0xFF3E4C59,
+      iconLetter: cleanName.substring(0, 1).toUpperCase(),
+      isFavorite: true,
+      isCustom: true,
+    );
+    _sources = [..._sources, item];
+    _commit();
+    return true;
+  }
+
+  bool isSourceFavoritedUrl(String url) {
+    final cleanUrl = url.trim().toLowerCase();
+    final uri = Uri.tryParse(cleanUrl);
+    final domain = (uri != null && uri.host.isNotEmpty) ? uri.host : cleanUrl;
+    return _sources.any(
+      (s) =>
+          s.isFavorite &&
+          (s.baseUrl.toLowerCase() == cleanUrl ||
+              (domain.isNotEmpty && s.domain.toLowerCase() == domain)),
+    );
+  }
+
+  Novel addImportedNovel(Novel novel) {
+    final placed = novel.copyWith(customOrder: _novels.length);
+    _novels = [..._novels, placed];
+    _commit();
+    return placed;
+  }
+
   void addCustomSource({
     required String name,
     required String baseUrl,

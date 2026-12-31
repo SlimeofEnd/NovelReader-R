@@ -123,8 +123,18 @@ After inspecting 9 more reference screenshots (`SOURCE` filter sheet, `Reader` t
 5. **Clean-room exclusion:** Cloud `Account` screen (`email`, `Library synced`, `Name effect`, `Wardrobe`) excluded completely — `NovelReader-R` stays strictly local-only with zero accounts or cosmetic monetization.
 - **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings), `flutter test` (`24/24` passing incl. Phase 12 settings round-trip + `tapScrollFraction` `1.0` bound), `flutter build web --release` (WASM dry-run OK). Headless browser QA at `412×880` verified all 4 flows with **0 console errors** (`Bring your own books` CTAs confirmed cleanly above the fold, 6 monogram cards on `Public-domain libraries`, `SOURCE` filter sheet, and all new `Reader` sections).
 
+---
 
+## Phase 13 — Discover Language/Hidden Sections, Cross-Platform In-App Browser & Add Novel Sheet (2026-12-31)
 
+After inspecting 10 more reference screenshots showing the `Discover` source directory layout, in-app browser chrome, and `Add Novel` bottom sheet:
 
-
-
+1. **Discover directory upgrades ([discover_screen.dart](../lib/ui/screens/discover_screen.dart) + [source_item.dart](../lib/models/source_item.dart) + [sample_data.dart](../lib/services/sample_data.dart)):** Added `isHidden` persistence, collapsible language sections (`English`/`EN`, `Japanese`/`JA`), `Top picks` count badge, `Custom` section, collapsible `Hidden N` section (with eye hide/unhide icons and delete controls in `Edit` mode), additional clean-room public-domain/open-fiction sources (`Standard Ebooks`, `Internet Archive`, `ManyBooks`, `Global Grey`, `Public Domain Library`, `Wikisource`, `LibriVox`), and bottom 3 action cards (`Add a custom source`, `Open web browser`, `Request a source`).
+2. **Cross-platform `InAppBrowserScreen` ([in_app_browser_screen.dart](../lib/ui/screens/in_app_browser_screen.dart) + [app_controller.dart](../lib/state/app_controller.dart)):** Built a pure-Flutter in-app browser with zero extra native WebView dependencies (safe across Android, iOS, Windows, Linux, and Web CI), featuring circular `×` close (clearing active snackbars before popping), editable pill URL bar with lock, ellipsized display, shield tooltip, and reload, `<`/`>` history stack, amber `Add to favorite source` / `Add to Library` toggle, interactive offline `demo://` catalog storefront (4 original sample titles), and live public HTTP HTML reader (8s timeout, zero login/paywall bypass).
+3. **`Add Novel` bottom sheet ([in_app_browser_screen.dart](../lib/ui/screens/in_app_browser_screen.dart) + [import_sheet.dart](../lib/ui/widgets/import_sheet.dart)):** Added URL input + clipboard paste + amber `Go` button, `BookCover` preview card, source/chapter count summary, pinned amber `Add to Library` CTA with `Open` action into `ReaderScreen`, and wired `Open in-app browser` from `import_sheet.dart`.
+4. **Clean-room exclusion:** Commercial aggregator, ad-walled, and pirate/profanity scraper sites observed in reference screenshots were strictly excluded.
+- **Verification & polish:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings), `flutter test` (`25/25` passing incl. Phase 13 unit & widget flows), `flutter build web --release` (WASM dry-run OK). Headless browser QA at `412×880` verified all screens with **0 console errors** (`final_step_42.png` and `final_step_58.png`) and verified 4 follow-up polish fixes:
+  - Added breathing room between `demo://signal-horizon`, `CUSTOM` badge, and compact `Edit`-mode icons (`discover_screen.dart`).
+  - Adjusted `BookCover` padding and title font size for `96–110px` covers so `"Clockwork"` stays on one line (`book_cover.dart`).
+  - Added unfocused URL ellipsis rendering and `6px` spacing before the shield icon (`in_app_browser_screen.dart`).
+  - Floated browser snackbars (`margin.bottom: 84`) cleanly above the bottom `<`/`>` and `Add to Library` bar (`in_app_browser_screen.dart`).

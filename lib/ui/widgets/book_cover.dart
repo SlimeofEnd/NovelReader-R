@@ -119,7 +119,7 @@ class BookCover extends StatelessWidget {
             )
           else
             Padding(
-              padding: width < 96
+              padding: width < 110
                   ? const EdgeInsets.fromLTRB(14, 12, 13, 14)
                   : const EdgeInsets.fromLTRB(18, 16, 17, 16),
               child: Column(
@@ -162,16 +162,18 @@ class BookCover extends StatelessWidget {
                         Flexible(
                           child: Text(
                             novel.displayTitle,
-                            maxLines: width < 96 ? 3 : 3,
+                            maxLines: 3,
                             overflow: TextOverflow.ellipsis,
                             textDirection:
                                 novel.rtl ? TextDirection.rtl : TextDirection.ltr,
                             style: TextStyle(
                               color: const Color(0xFFFAF6F0),
                               fontFamily: 'serif',
-                              fontSize: width < 96 ? 10.5 : 13.5,
+                              fontSize: width < 96
+                                  ? 10.5
+                                  : (width < 110 ? 11.5 : 13.5),
                               fontWeight: FontWeight.w600,
-                              height: 1.15,
+                              height: 1.16,
                             ),
                           ),
                         ),

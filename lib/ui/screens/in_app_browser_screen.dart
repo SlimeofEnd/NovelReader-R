@@ -1,0 +1,1599 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+
+import '../../models/novel.dart';
+import '../../state/app_controller.dart';
+import '../../theme/app_theme.dart';
+import '../widgets/book_cover.dart';
+import 'reader_screen.dart';
+
+class _CatalogNovelItem {
+  const _CatalogNovelItem({
+    required this.slug,
+    required this.title,
+    required this.author,
+    required this.genre,
+    required this.rating,
+    required this.chapterCount,
+    required this.synopsis,
+    required this.coverColor,
+    required this.chapterSamples,
+  });
+
+  final String slug;
+  final String title;
+  final String author;
+  final String genre;
+  final double rating;
+  final int chapterCount;
+  final String synopsis;
+  final int coverColor;
+  final List<(String title, List<String> paragraphs)> chapterSamples;
+
+  Novel toNovel({required String sourceName, required String url}) {
+    final now = DateTime.now();
+    final id = 'browser-$slug-${now.microsecondsSinceEpoch}';
+    return Novel(
+      id: id,
+      title: title,
+      author: author,
+      synopsis: synopsis,
+      sourceKind: SourceKind.webNovel,
+      sourceFormat: 'WEB',
+      sourceUrl: url,
+      sourceName: sourceName,
+      coverColorValue: coverColor,
+      tags: [genre, 'Web Novel'],
+      status: ReadingStatus.planToRead,
+      addedAt: now,
+      chapters: [
+        for (var i = 0; i < chapterSamples.length; i++)
+          Chapter(
+            id: '$id-ch-$i',
+            index: i,
+            title: chapterSamples[i].$1,
+            paragraphs: chapterSamples[i].$2,
+            sourceUrl: '$url/ch-${i + 1}',
+            isDownloaded: true,
+            updatedAt: now,
+          ),
+      ],
+    );
+  }
+}
+
+class _ParsedLink {
+  const _ParsedLink({required this.label, required this.url});
+  final String label;
+  final String url;
+}
+
+class _BrowserPageState {
+  const _BrowserPageState({
+    required this.url,
+    required this.title,
+    this.isCatalogMode = false,
+    this.selectedCatalogItem,
+    this.paragraphs = const [],
+    this.links = const [],
+    this.errorMessage,
+  });
+
+  final String url;
+  final String title;
+  final bool isCatalogMode;
+  final _CatalogNovelItem? selectedCatalogItem;
+  final List<String> paragraphs;
+  final List<_ParsedLink> links;
+  final String? errorMessage;
+}
+
+/// Clean-room cross-platform in-app browser matching the reference Discover →
+/// Browser → "Add Novel" selection flow (works across Android, iOS, Windows,
+/// Linux, and Web with zero platform-breaking WebView plugins).
+class InAppBrowserScreen extends StatefulWidget {
+  const InAppBrowserScreen({
+    super.key,
+    required this.controller,
+    required this.initialUrl,
+    this.sourceName,
+  });
+
+  final AppController controller;
+  final String initialUrl;
+  final String? sourceName;
+
+  @override
+  State<InAppBrowserScreen> createState() => _InAppBrowserScreenState();
+}
+
+class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
+  static const _sampleCatalog = <_CatalogNovelItem>[
+    _CatalogNovelItem(
+      slug: 'clockwork-meridian',
+      title: 'The Clockwork Meridian',
+      author: 'S. Halvorsen',
+      genre: 'Fantasy',
+      rating: 4.7,
+      chapterCount: 3,
+      coverColor: 0xFF2B4C59,
+      synopsis:
+          'When a watchmaker inherits an uncharted astrolabe, every brass gear begins pointing toward cities erased from the harbor maps.',
+      chapterSamples: [
+        (
+          'Chapter 1: The Brass Compass',
+          [
+            'Rain traced silver seams down the workshop glass as Lina lifted the astrolabe from its cedar box.',
+            '"It does not point north," her apprentice whispered, leaning closer to the workbench lamp.',
+            'Three delicate rings revolved softly by themselves, pausing only when the harbor bell struck seven.',
+          ],
+        ),
+        (
+          'Chapter 2: Salt & Gears',
+          [
+            'At low tide the old seawall revealed steps cut deeper than any modern pier.',
+            'Lina matched the inscription on the stone arch against the coordinates hidden under the compass plate.',
+          ],
+        ),
+        (
+          'Chapter 3: Lantern Gate',
+          [
+            'Beyond the fog barrier floated a quiet terrace lit by amber oil lamps and humming brass turbines.',
+          ],
+        ),
+      ],
+    ),
+    _CatalogNovelItem(
+      slug: 'letters-from-saltmarsh',
+      title: 'Letters from Saltmarsh',
+      author: 'E. Takahashi',
+      genre: 'Mystery',
+      rating: 4.6,
+      chapterCount: 2,
+      coverColor: 0xFF5A3D4C,
+      synopsis:
+          'Every autumn a sealed letter arrives at a coastal post office dated twenty years ahead—signed by the village archivist.',
+      chapterSamples: [
+        (
+          'Chapter 1: Unstamped Envelope',
+          [
+            'The morning ferry carried only cedar crates, two fishermen, and a single ivory envelope resting on the mail desk.',
+            'Inside, the neat handwriting described a storm scheduled for the coming Tuesday.',
+          ],
+        ),
+        (
+          'Chapter 2: Archive Shelf Four',
+          [
+            'Checking the bound weather ledgers confirmed one impossible detail: the exact same gust pattern happened twice.',
+          ],
+        ),
+      ],
+    ),
+    _CatalogNovelItem(
+      slug: 'orchard-of-glass',
+      title: 'Orchard of Glass',
+      author: 'M. Haddad',
+      genre: 'Slice of Life',
+      rating: 4.8,
+      chapterCount: 2,
+      coverColor: 0xFF3E5C45,
+      synopsis:
+          'Inside a quiet hilltop conservatory, a retired botanist teaches travelers how to coax warmth from winter-blooming citrus trees.',
+      chapterSamples: [
+        (
+          'Chapter 1: Morning Steam',
+          [
+            'Steam drifted along the cast-iron pipes before sunrise, misting the panes in soft gold.',
+            '"Prune carefully," the caretaker said, handing over a pair of worn shears.',
+          ],
+        ),
+        (
+          'Chapter 2: Bitter Orange Tea',
+          [
+            'By afternoon the rain settled into a gentle patter, and everyone gathered around the long cedar table.',
+          ],
+        ),
+      ],
+    ),
+    _CatalogNovelItem(
+      slug: 'tidewater-almanac',
+      title: 'Tidewater Almanac',
+      author: 'N. Patel',
+      genre: 'Sci-Fi',
+      rating: 4.5,
+      chapterCount: 2,
+      coverColor: 0xFF3A445D,
+      synopsis:
+          'Oceanographers aboard a floating research buoy decode acoustic tides carrying fragments of an abandoned weather satellite log.',
+      chapterSamples: [
+        (
+          'Chapter 1: Buoy Twelve',
+          [
+            'The hydrophone spiked twice before midnight, clean as a struck tuning fork beneath forty fathoms.',
+            '"Check the archive filter," Maya called from the galley hatch.',
+          ],
+        ),
+        (
+          'Chapter 2: Mirror Drift',
+          [
+            'On the radar screen, the drift lines converged around an island absent from every satellite survey.',
+          ],
+        ),
+      ],
+    ),
+  ];
+
+  late final TextEditingController _urlCtrl;
+  late final FocusNode _urlFocus;
+  bool _editingUrl = false;
+  final List<_BrowserPageState> _history = [];
+  int _historyIndex = -1;
+  bool _loading = false;
+
+  String get _currentUrl =>
+      _historyIndex >= 0 ? _history[_historyIndex].url : widget.initialUrl;
+
+  _BrowserPageState? get _currentPage =>
+      _historyIndex >= 0 ? _history[_historyIndex] : null;
+
+  String get _resolvedSourceName {
+    final explicit = widget.sourceName?.trim();
+    if (explicit != null && explicit.isNotEmpty) return explicit;
+    final uri = Uri.tryParse(_currentUrl);
+    if (uri != null && uri.host.isNotEmpty) return uri.host;
+    return 'Web Source';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final start = widget.initialUrl.trim().isEmpty
+        ? 'demo://signal-horizon'
+        : widget.initialUrl.trim();
+    _urlCtrl = TextEditingController(text: start);
+    _urlFocus = FocusNode()
+      ..addListener(() {
+        if (!_urlFocus.hasFocus && _editingUrl && mounted) {
+          setState(() => _editingUrl = false);
+        }
+      });
+    unawaited(_navigate(start));
+  }
+
+  @override
+  void dispose() {
+    _urlFocus.dispose();
+    _urlCtrl.dispose();
+    super.dispose();
+  }
+
+  void _showBrowserSnackBar(String message, {SnackBarAction? action}) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 84),
+          content: Text(message),
+          action: action,
+        ),
+      );
+  }
+
+  void _pushPage(_BrowserPageState page) {
+    if (_historyIndex < _history.length - 1) {
+      _history.removeRange(_historyIndex + 1, _history.length);
+    }
+    _history.add(page);
+    _historyIndex = _history.length - 1;
+    _urlCtrl.text = page.url;
+  }
+
+  void _goBack() {
+    if (_historyIndex <= 0) return;
+    setState(() {
+      _historyIndex--;
+      _urlCtrl.text = _history[_historyIndex].url;
+    });
+  }
+
+  void _goForward() {
+    if (_historyIndex >= _history.length - 1) return;
+    setState(() {
+      _historyIndex++;
+      _urlCtrl.text = _history[_historyIndex].url;
+    });
+  }
+
+  void _openCatalogHome(String url) {
+    setState(() {
+      _loading = false;
+      _pushPage(
+        _BrowserPageState(
+          url: url,
+          title: _resolvedSourceName,
+          isCatalogMode: true,
+        ),
+      );
+    });
+  }
+
+  void _openCatalogNovel(_CatalogNovelItem item) {
+    final base = _currentUrl.split('#').first;
+    final novelUrl = '$base#novel/${item.slug}';
+    setState(() {
+      _pushPage(
+        _BrowserPageState(
+          url: novelUrl,
+          title: item.title,
+          isCatalogMode: true,
+          selectedCatalogItem: item,
+        ),
+      );
+    });
+  }
+
+  Future<void> _navigate(String rawUrl) async {
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return;
+
+    // Match offline catalog URLs (including demo:// feeds) directly.
+    if (trimmed.startsWith('demo://')) {
+      _openCatalogHome(trimmed);
+      return;
+    }
+
+    final normalized =
+        trimmed.startsWith('http://') || trimmed.startsWith('https://')
+            ? trimmed
+            : 'https://$trimmed';
+    final uri = Uri.tryParse(normalized);
+    if (uri == null || uri.host.isEmpty) {
+      setState(() {
+        _pushPage(
+          _BrowserPageState(
+            url: trimmed,
+            title: 'Invalid URL',
+            errorMessage:
+                'Enter a valid website address (e.g., https://example.org or demo://catalog).',
+          ),
+        );
+      });
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _urlCtrl.text = normalized;
+    });
+
+    try {
+      final resp = await http
+          .get(
+            uri,
+            headers: const {'Accept': 'text/html,application/xhtml+xml,text/plain'},
+          )
+          .timeout(const Duration(seconds: 8));
+      if (!mounted) return;
+      if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        setState(() {
+          _loading = false;
+          _pushPage(
+            _BrowserPageState(
+              url: normalized,
+              title: uri.host,
+              errorMessage:
+                  'This site returned HTTP ${resp.statusCode}. Only publicly accessible pages can be previewed in-app.',
+            ),
+          );
+        });
+        return;
+      }
+
+      final parsed = _parseHtmlPage(resp.body, uri);
+      setState(() {
+        _loading = false;
+        _pushPage(parsed);
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _pushPage(
+          _BrowserPageState(
+            url: normalized,
+            title: uri.host,
+            errorMessage:
+                'Direct fetch was blocked (common on Web due to CORS or offline mode). You can preview the interactive catalog layout below, copy the URL, or paste a novel link into Add Novel.',
+          ),
+        );
+      });
+    }
+  }
+
+  _BrowserPageState _parseHtmlPage(String html, Uri baseUri) {
+    final titleMatch = RegExp(
+      r'<title[^>]*>([\s\S]*?)</title>',
+      caseSensitive: false,
+    ).firstMatch(html);
+    final title = _cleanText(titleMatch?.group(1) ?? baseUri.host);
+
+    final linkMatches = RegExp(
+      r'''<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)</a>''',
+      caseSensitive: false,
+    ).allMatches(html);
+    final seenUrls = <String>{};
+    final links = <_ParsedLink>[];
+    for (final m in linkMatches) {
+      final rawHref = (m.group(1) ?? '').trim();
+      final label = _cleanText(m.group(2) ?? '');
+      if (rawHref.isEmpty ||
+          rawHref.startsWith('javascript:') ||
+          rawHref.startsWith('mailto:') ||
+          label.length < 3) {
+        continue;
+      }
+      final resolved = baseUri.resolve(rawHref).toString();
+      if (seenUrls.add(resolved)) {
+        links.add(_ParsedLink(label: label, url: resolved));
+        if (links.length >= 24) break;
+      }
+    }
+
+    final pMatches = RegExp(
+      r'<p\b[^>]*>([\s\S]*?)</p>',
+      caseSensitive: false,
+    ).allMatches(html);
+    final paragraphs = <String>[];
+    for (final m in pMatches) {
+      final txt = _cleanText(m.group(1) ?? '');
+      if (txt.length >= 24) {
+        paragraphs.add(txt);
+        if (paragraphs.length >= 16) break;
+      }
+    }
+
+    return _BrowserPageState(
+      url: baseUri.toString(),
+      title: title.isEmpty ? baseUri.host : title,
+      paragraphs: paragraphs,
+      links: links,
+    );
+  }
+
+  String _cleanText(String raw) => raw
+      .replaceAll(RegExp(r'<[^>]+>'), ' ')
+      .replaceAll('&nbsp;', ' ')
+      .replaceAll('&amp;', '&')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&#39;', "'")
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
+  void _showAddNovelSheet(ReaderThemePalette palette) {
+    final page = _currentPage;
+    final sheetUrlCtrl = TextEditingController(text: _currentUrl);
+    _CatalogNovelItem? detectedCatalog = page?.selectedCatalogItem;
+    bool busy = false;
+    String? errMsg;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final darkOnAccent = palette.accent.computeLuminance() > 0.35
+              ? const Color(0xFF1A1510)
+              : Colors.white;
+          final displayTitle =
+              detectedCatalog?.title ?? (page?.title ?? _resolvedSourceName);
+          final displayAuthor = detectedCatalog?.author ?? _resolvedSourceName;
+          final chapterLabel = detectedCatalog != null
+              ? '${detectedCatalog!.chapterCount} chapters'
+              : (page != null && page.paragraphs.isNotEmpty
+                  ? '${page.paragraphs.length} paragraphs detected'
+                  : '1 chapter (web import)');
+          final previewNovel = detectedCatalog?.toNovel(
+                sourceName: _resolvedSourceName,
+                url: sheetUrlCtrl.text.trim(),
+              ) ??
+              Novel(
+                id: 'preview',
+                title: displayTitle,
+                author: displayAuthor,
+                synopsis: '',
+                chapters: const [],
+                sourceKind: SourceKind.webNovel,
+                sourceFormat: 'WEB',
+                coverColorValue: 0xFF334E68,
+                addedAt: DateTime.now(),
+              );
+
+          Future<void> addCurrent() async {
+            setSheetState(() {
+              busy = true;
+              errMsg = null;
+            });
+            try {
+              final Novel added;
+              if (detectedCatalog != null) {
+                added = widget.controller.addImportedNovel(
+                  detectedCatalog!.toNovel(
+                    sourceName: _resolvedSourceName,
+                    url: sheetUrlCtrl.text.trim(),
+                  ),
+                );
+              } else {
+                final res = await widget.controller
+                    .importWebNovelUrl(sheetUrlCtrl.text.trim());
+                added = res.novel;
+              }
+              if (!mounted) return;
+              if (ctx.mounted) Navigator.pop(ctx);
+              _showBrowserSnackBar(
+                'Added "${added.displayTitle}" to Library.',
+                action: SnackBarAction(
+                  label: 'Open',
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ReaderScreen(
+                        controller: widget.controller,
+                        novelId: added.id,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            } catch (e) {
+              setSheetState(() {
+                busy = false;
+                errMsg = e.toString();
+              });
+            }
+          }
+
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(ctx).viewInsets.bottom,
+            ),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(24)),
+                border: Border(
+                  top: BorderSide(color: palette.border),
+                  left: BorderSide(color: palette.border),
+                  right: BorderSide(color: palette.border),
+                ),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: palette.border,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Add Novel',
+                      style: TextStyle(
+                        fontFamily: 'serif',
+                        fontSize: 22,
+                        fontWeight: FontWeight.w500,
+                        color: palette.text,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: sheetUrlCtrl,
+                            style: TextStyle(color: palette.text, fontSize: 13.5),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              filled: true,
+                              fillColor: palette.surfaceElevated,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide(color: palette.border),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide(color: palette.accent),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () async {
+                            final data = await Clipboard.getData('text/plain');
+                            if (data?.text != null &&
+                                data!.text!.trim().isNotEmpty) {
+                              setSheetState(
+                                () => sheetUrlCtrl.text = data.text!.trim(),
+                              );
+                            }
+                          },
+                          child: Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: palette.surfaceElevated,
+                              border: Border.all(color: palette.border),
+                            ),
+                            child: Icon(Icons.paste_rounded,
+                                size: 18, color: palette.text),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: palette.accent,
+                            foregroundColor: darkOnAccent,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 12,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          onPressed: () {
+                            final typed = sheetUrlCtrl.text.trim();
+                            final match = _sampleCatalog.where(
+                              (n) => typed.contains(n.slug),
+                            );
+                            if (match.isNotEmpty) {
+                              setSheetState(
+                                () => detectedCatalog = match.first,
+                              );
+                            } else {
+                              Navigator.pop(ctx);
+                              unawaited(_navigate(typed));
+                            }
+                          },
+                          child: const Text(
+                            'Go',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        BookCover(
+                          novel: previewNovel,
+                          width: 64,
+                          height: 92,
+                          showBadge: false,
+                          showProgress: false,
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                displayTitle,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.text,
+                                  height: 1.25,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                _resolvedSourceName,
+                                style: TextStyle(
+                                  color: palette.mutedText,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                chapterLabel,
+                                style: TextStyle(
+                                  color: palette.mutedText,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (errMsg != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        errMsg!,
+                        style: const TextStyle(
+                          color: Colors.redAccent,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: palette.accent,
+                          foregroundColor: darkOnAccent,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: busy ? null : addCurrent,
+                        icon: busy
+                            ? SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: darkOnAccent,
+                                ),
+                              )
+                            : const Icon(Icons.library_add_rounded, size: 19),
+                        label: Text(
+                          busy ? 'Adding...' : 'Add to Library',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildCatalogBody(ReaderThemePalette palette) {
+    final selected = _currentPage?.selectedCatalogItem;
+    if (selected != null) {
+      return _buildCatalogNovelDetail(selected, palette);
+    }
+
+    final hero = _sampleCatalog.first;
+    final rest = _sampleCatalog.sublist(1);
+    final darkOnAccent = palette.accent.computeLuminance() > 0.35
+        ? const Color(0xFF1A1510)
+        : Colors.white;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
+      children: [
+        // Source banner
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            gradient: LinearGradient(
+              colors: [
+                palette.accent.withValues(alpha: 0.22),
+                palette.surfaceElevated,
+              ],
+            ),
+            border: Border.all(color: palette.accent.withValues(alpha: 0.35)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _resolvedSourceName.toUpperCase(),
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 11,
+                  letterSpacing: 1.8,
+                  color: palette.accent,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Browse & pick books to add to your library',
+                style: TextStyle(
+                  fontFamily: 'serif',
+                  fontSize: 21,
+                  color: palette.text,
+                  height: 1.18,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Offline interactive catalog preview — tap any title to inspect chapters and add it to Library.',
+                style: TextStyle(color: palette.mutedText, fontSize: 12.5),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'Featured Fiction',
+          style: TextStyle(
+            fontFamily: 'serif',
+            fontSize: 19,
+            fontWeight: FontWeight.w600,
+            color: palette.text,
+          ),
+        ),
+        const SizedBox(height: 10),
+        InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => _openCatalogNovel(hero),
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: palette.border),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                BookCover(
+                  novel: hero.toNovel(
+                    sourceName: _resolvedSourceName,
+                    url: _currentUrl,
+                  ),
+                  width: 82,
+                  height: 118,
+                  showBadge: false,
+                  showProgress: false,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        hero.title,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: palette.text,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${hero.genre} · ★ ${hero.rating.toStringAsFixed(1)} · ${hero.chapterCount} ch',
+                        style: TextStyle(
+                          color: palette.accent,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        hero.synopsis,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: palette.mutedText,
+                          fontSize: 12.5,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'More on this site',
+          style: TextStyle(
+            fontFamily: 'serif',
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+            color: palette.text,
+          ),
+        ),
+        const SizedBox(height: 10),
+        for (final item in rest) ...[
+          InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => _openCatalogNovel(item),
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: palette.border),
+              ),
+              child: Row(
+                children: [
+                  BookCover(
+                    novel: item.toNovel(
+                      sourceName: _resolvedSourceName,
+                      url: _currentUrl,
+                    ),
+                    width: 48,
+                    height: 68,
+                    showBadge: false,
+                    showProgress: false,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.title,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: palette.text,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${item.author} · ${item.genre} · ${item.chapterCount} ch',
+                          style: TextStyle(
+                            color: palette.mutedText,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: palette.accent.withValues(alpha: 0.16),
+                      foregroundColor:
+                          palette.isDark ? palette.accent : darkOnAccent,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      minimumSize: Size.zero,
+                    ),
+                    onPressed: () {
+                      _openCatalogNovel(item);
+                      WidgetsBinding.instance.addPostFrameCallback(
+                        (_) => _showAddNovelSheet(palette),
+                      );
+                    },
+                    child: const Text('Add'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildCatalogNovelDetail(
+    _CatalogNovelItem item,
+    ReaderThemePalette palette,
+  ) {
+    final previewNovel = item.toNovel(
+      sourceName: _resolvedSourceName,
+      url: _currentUrl,
+    );
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 110),
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            BookCover(
+              novel: previewNovel,
+              width: 100,
+              height: 146,
+              showBadge: false,
+              showProgress: false,
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.title,
+                    style: TextStyle(
+                      fontFamily: 'serif',
+                      fontSize: 22,
+                      fontWeight: FontWeight.w600,
+                      color: palette.text,
+                      height: 1.15,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    item.author,
+                    style: TextStyle(color: palette.mutedText, fontSize: 13.5),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      Chip(
+                        label: Text(item.genre, style: const TextStyle(fontSize: 11.5)),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      Chip(
+                        label: Text(
+                          '★ ${item.rating.toStringAsFixed(1)}',
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'SYNOPSIS',
+          style: TextStyle(
+            fontFamily: 'monospace',
+            fontSize: 11,
+            letterSpacing: 1.5,
+            color: palette.mutedText,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          item.synopsis,
+          style: TextStyle(color: palette.text, fontSize: 14.5, height: 1.5),
+        ),
+        const SizedBox(height: 20),
+        Text(
+          'CHAPTERS (${item.chapterCount})',
+          style: TextStyle(
+            fontFamily: 'monospace',
+            fontSize: 11,
+            letterSpacing: 1.5,
+            color: palette.mutedText,
+          ),
+        ),
+        const SizedBox(height: 8),
+        for (var i = 0; i < item.chapterSamples.length; i++)
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: palette.border),
+            ),
+            child: Row(
+              children: [
+                Text(
+                  '${i + 1}',
+                  style: TextStyle(
+                    fontFamily: 'monospace',
+                    color: palette.accent,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    item.chapterSamples[i].$1,
+                    style: TextStyle(color: palette.text, fontSize: 14),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildLiveBody(ReaderThemePalette palette) {
+    final page = _currentPage;
+    if (page == null) return const SizedBox.shrink();
+
+    if (page.errorMessage != null) {
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(20, 28, 20, 110),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: palette.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.public_off_rounded, color: palette.accent),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        page.title,
+                        style: TextStyle(
+                          fontFamily: 'serif',
+                          fontSize: 20,
+                          color: palette.text,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  page.errorMessage!,
+                  style: TextStyle(
+                    color: palette.mutedText,
+                    fontSize: 13.5,
+                    height: 1.48,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: () => _openCatalogHome(page.url),
+                      icon: const Icon(Icons.auto_stories_rounded, size: 17),
+                      label: const Text('Browse demo catalog'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: page.url));
+                        _showBrowserSnackBar('Copied URL to clipboard.');
+                      },
+                      icon: const Icon(Icons.copy_rounded, size: 16),
+                      label: const Text('Copy URL'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _showAddNovelSheet(palette),
+                      icon: const Icon(Icons.add_rounded, size: 17),
+                      label: const Text('Add Novel sheet'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 110),
+      children: [
+        Text(
+          page.title,
+          style: TextStyle(
+            fontFamily: 'serif',
+            fontSize: 22,
+            fontWeight: FontWeight.w600,
+            color: palette.text,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          page.url,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: 'monospace',
+            fontSize: 11.5,
+            color: palette.mutedText,
+          ),
+        ),
+        if (page.paragraphs.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          for (final p in page.paragraphs) ...[
+            Text(
+              p,
+              style: TextStyle(
+                color: palette.text,
+                fontSize: 14.5,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+        ],
+        if (page.links.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text(
+            'LINKS ON THIS PAGE (${page.links.length})',
+            style: TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 11,
+              letterSpacing: 1.4,
+              color: palette.mutedText,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final link in page.links)
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => unawaited(_navigate(link.url)),
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                decoration: BoxDecoration(
+                  color: palette.surface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: palette.border),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.link_rounded, size: 17, color: palette.accent),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        link.label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: palette.text, fontSize: 13.5),
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded,
+                        size: 18, color: palette.mutedText),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final palette = ReaderThemePalette.resolve(
+          widget.controller.settings,
+          systemBrightness: MediaQuery.platformBrightnessOf(context),
+        );
+        final page = _currentPage;
+        final isNovelDetail = page?.selectedCatalogItem != null;
+        final isFav = widget.controller.isSourceFavoritedUrl(_currentUrl);
+        final darkOnAccent = palette.accent.computeLuminance() > 0.35
+            ? const Color(0xFF1A1510)
+            : Colors.white;
+
+        return Scaffold(
+          backgroundColor: palette.background,
+          body: SafeArea(
+            child: Stack(
+              children: [
+                Column(
+                  children: [
+                    // Top Browser Pill Address Bar matching omhcf6.jpg
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                      child: Row(
+                        children: [
+                          InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () {
+                              ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                              Navigator.of(context).pop();
+                            },
+                            child: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: palette.surface,
+                                border: Border.all(color: palette.border),
+                              ),
+                              child: Icon(Icons.close_rounded,
+                                  size: 20, color: palette.text),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Container(
+                              height: 42,
+                              padding: const EdgeInsets.symmetric(horizontal: 12),
+                              decoration: BoxDecoration(
+                                color: palette.surface,
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(color: palette.border),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.lock_outline_rounded,
+                                    size: 16,
+                                    color: palette.mutedText,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: _editingUrl
+                                        ? TextField(
+                                            controller: _urlCtrl,
+                                            focusNode: _urlFocus,
+                                            autofocus: true,
+                                            textInputAction: TextInputAction.go,
+                                            onSubmitted: (v) {
+                                              setState(() => _editingUrl = false);
+                                              unawaited(_navigate(v));
+                                            },
+                                            style: TextStyle(
+                                              fontSize: 13.5,
+                                              color: palette.text,
+                                            ),
+                                            decoration: const InputDecoration(
+                                              border: InputBorder.none,
+                                              isDense: true,
+                                              contentPadding: EdgeInsets.zero,
+                                              hintText: 'Enter site URL...',
+                                            ),
+                                          )
+                                        : GestureDetector(
+                                            behavior: HitTestBehavior.opaque,
+                                            onTap: () {
+                                              setState(() => _editingUrl = true);
+                                              WidgetsBinding.instance
+                                                  .addPostFrameCallback((_) {
+                                                if (mounted) {
+                                                  _urlFocus.requestFocus();
+                                                  _urlCtrl.selection =
+                                                      TextSelection(
+                                                    baseOffset: 0,
+                                                    extentOffset:
+                                                        _urlCtrl.text.length,
+                                                  );
+                                                }
+                                              });
+                                            },
+                                            child: Text(
+                                              _urlCtrl.text.isEmpty
+                                                  ? 'Enter site URL...'
+                                                  : _urlCtrl.text,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                color: _urlCtrl.text.isEmpty
+                                                    ? palette.mutedText
+                                                    : palette.text,
+                                              ),
+                                            ),
+                                          ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Tooltip(
+                                    message: 'Clean-room · no ad/tracker scripts',
+                                    child: Icon(
+                                      Icons.shield_outlined,
+                                      size: 17,
+                                      color: palette.accent,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  InkWell(
+                                    onTap: () => unawaited(_navigate(_urlCtrl.text)),
+                                    child: Icon(
+                                      Icons.refresh_rounded,
+                                      size: 19,
+                                      color: palette.text,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          PopupMenuButton<String>(
+                            tooltip: 'Browser actions',
+                            onSelected: (v) {
+                              if (v == 'copy') {
+                                Clipboard.setData(
+                                    ClipboardData(text: _currentUrl));
+                                _showBrowserSnackBar('Copied URL to clipboard.');
+                              } else if (v == 'add') {
+                                _showAddNovelSheet(palette);
+                              } else if (v == 'catalog') {
+                                _openCatalogHome(_currentUrl);
+                              }
+                            },
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(
+                                value: 'add',
+                                child: Text('Add Novel sheet'),
+                              ),
+                              PopupMenuItem(
+                                value: 'catalog',
+                                child: Text('Preview demo catalog'),
+                              ),
+                              PopupMenuItem(
+                                value: 'copy',
+                                child: Text('Copy URL'),
+                              ),
+                            ],
+                            child: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: palette.surface,
+                                border: Border.all(color: palette.border),
+                              ),
+                              child: Icon(
+                                Icons.ios_share_rounded,
+                                size: 19,
+                                color: palette.text,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_loading)
+                      LinearProgressIndicator(
+                        minHeight: 2,
+                        backgroundColor: palette.border,
+                        valueColor: AlwaysStoppedAnimation<Color>(palette.accent),
+                      ),
+                    Expanded(
+                      child: _loading && page == null
+                          ? const Center(child: CircularProgressIndicator())
+                          : (page?.isCatalogMode == true
+                              ? _buildCatalogBody(palette)
+                              : _buildLiveBody(palette)),
+                    ),
+                  ],
+                ),
+                // Bottom Floating Navigation & Primary Action Bar matching omhcf6.jpg
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: 16,
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: palette.surface,
+                          borderRadius: BorderRadius.circular(28),
+                          border: Border.all(color: palette.border),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.35),
+                              blurRadius: 14,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Back',
+                              onPressed: _historyIndex > 0 ? _goBack : null,
+                              icon: Icon(
+                                Icons.chevron_left_rounded,
+                                color: _historyIndex > 0
+                                    ? palette.text
+                                    : palette.mutedText.withValues(alpha: 0.38),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Forward',
+                              onPressed: _historyIndex < _history.length - 1
+                                  ? _goForward
+                                  : null,
+                              icon: Icon(
+                                Icons.chevron_right_rounded,
+                                color: _historyIndex < _history.length - 1
+                                    ? palette.text
+                                    : palette.mutedText.withValues(alpha: 0.38),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: palette.accent,
+                            foregroundColor: darkOnAccent,
+                            padding: const EdgeInsets.symmetric(vertical: 15),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(28),
+                            ),
+                            elevation: 6,
+                          ),
+                          onPressed: () {
+                            if (isNovelDetail) {
+                              _showAddNovelSheet(palette);
+                            } else {
+                              final added = widget.controller
+                                  .toggleOrAddFavoriteSource(
+                                url: _currentUrl,
+                                name: _resolvedSourceName,
+                              );
+                              _showBrowserSnackBar(
+                                added
+                                    ? 'Added $_resolvedSourceName to Top picks.'
+                                    : 'Removed $_resolvedSourceName from Top picks.',
+                              );
+                            }
+                          },
+                          icon: Icon(
+                            isNovelDetail
+                                ? Icons.library_add_rounded
+                                : (isFav
+                                    ? Icons.star_rounded
+                                    : Icons.star_outline_rounded),
+                            size: 19,
+                          ),
+                          label: Text(
+                            isNovelDetail
+                                ? 'Add to Library'
+                                : (isFav
+                                    ? 'Favorited source'
+                                    : 'Add to favorite source'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

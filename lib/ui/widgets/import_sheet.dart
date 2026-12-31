@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../models/settings.dart';
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
+import '../screens/in_app_browser_screen.dart';
 import '../screens/reader_screen.dart';
 import 'public_domain_sheet.dart';
 
@@ -490,11 +491,22 @@ class _AddImportCardDialogState extends State<_AddImportCardDialog> {
             palette,
             icon: Icons.travel_explore_rounded,
             title: 'Open in-app browser',
-            subtitle: 'Native WebView adapter hook',
-            onTap: () => _showCatalogInfo(
-              'In-app browser adapter',
-              'Use Discover to browse source URLs or paste a direct chapter/novel link (or demo://signal-horizon offline). Native embedded WebView extraction plugs in via SourceAdapter.',
-            ),
+            subtitle: 'Browse any site & add books directly',
+            onTap: () {
+              final url = _urlCtrl.text.trim().isNotEmpty
+                  ? _urlCtrl.text.trim()
+                  : 'demo://signal-horizon';
+              Navigator.pop(context);
+              Navigator.of(widget.outerContext).push(
+                MaterialPageRoute(
+                  builder: (_) => InAppBrowserScreen(
+                    controller: widget.controller,
+                    initialUrl: url,
+                    sourceName: widget.sourceHint,
+                  ),
+                ),
+              );
+            },
           ),
         ],
       );
