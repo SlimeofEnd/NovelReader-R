@@ -4,11 +4,42 @@ import '../models/source_item.dart';
 import '../models/stats.dart';
 import 'gamification_service.dart';
 
-/// Original starter content created exclusively for NovelReader-R so every feature
-/// (series stacking, RTL, dialogue voices, dictionary words, term replacement,
-/// highlights, bookmarks, flashcards, stats) is immediately testable offline.
+/// Test fixtures and default Discover source directory for NovelReader-R.
+/// Fresh installs start with an empty library ("Bring your own books"); the ID
+/// sets below let [AppController] strip previously bundled sample entries when
+/// upgrading from earlier releases without touching user-added titles.
 class SampleData {
   const SampleData._();
+
+  static const Set<String> bundledNovelIds = {
+    'novel-lantern-coast-1',
+    'novel-lantern-coast-2',
+    'book-orbital-almanac',
+    'novel-arabic-sample',
+  };
+
+  static const Set<String> bundledHighlightIds = {
+    'hl-sample-1',
+    'hl-sample-2',
+  };
+
+  static const Set<String> bundledBookmarkIds = {
+    'bm-sample-1',
+  };
+
+  static const Set<String> bundledTermRuleIds = {
+    'term-sample-1',
+  };
+
+  static const Set<String> bundledGlossaryIds = {
+    'gl-sample-1',
+  };
+
+  static const Set<String> bundledVocabIds = {
+    'vc-sample-1',
+    'vc-sample-2',
+    'vc-sample-3',
+  };
 
   static List<SourceDirectoryItem> sources() => const [
         SourceDirectoryItem(

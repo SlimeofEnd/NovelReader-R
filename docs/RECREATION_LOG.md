@@ -160,3 +160,13 @@ User reported that the app was unable to fetch novel entries and chapters proper
    - Upgraded `Add Custom Source` from a plain `AlertDialog` to the `DISCOVER / Add Custom Source` modal bottom sheet matching the reference layout.
 - **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings), `flutter test` (**26/26 passed**, including `MockClient` HTML fixture tests for Royal Road, AO3, generic reversed TOC, anti-bot 403 rejection, lazy chapter fetch, and live update refresh), and `flutter build web --release` (WASM dry-run OK). Headless mobile QA (`412×880`, **0 console errors**, `final_step_38.png`) verified the `Add Custom Source` bottom sheet, `(3 ch)` floating snackbar, and `NovelDetailScreen` `...` menu.
 
+---
+
+## Phase 15 — Empty Fresh-Install Library & Upgrade Purge of Bundled Sample Books (2026-12-31)
+
+User requested removing the pre-installed sample books bundled with installation:
+
+1. **Empty fresh installs ([app_controller.dart](../lib/state/app_controller.dart) + [sample_data.dart](../lib/services/sample_data.dart)):** Renamed `_seedSampleData()` → `_seedInitialState()` so fresh installs start with **0 novels, 0 highlights, 0 bookmarks, 0 chapter notes, 0 term rules, 0 glossary entries, 0 vocab cards, and empty reading activity** (rendering the `"Bring your own books"` empty shelf state immediately), while keeping default categories and the Discover source directory.
+2. **Automatic upgrade cleanup:** Added `SampleData.bundledNovelIds` (`novel-lantern-coast-1`, `novel-lantern-coast-2`, `book-orbital-almanac`, `novel-arabic-sample`) and matching bundled annotation ID sets; `_purgeBundledSamples()` runs on `init()` when loading saved state from v1.0.0–v1.2.0 installs and persists once if anything was removed, strictly preserving every user-added book, note, highlight, and stat.
+3. **Test fixtures kept separate:** Kept `SampleData.novels()` etc. solely as test fixtures for unit tests in `test/services_test.dart`.
+- **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings), `flutter test` (**27/27 passed**, including new fresh-install empty-state and upgrade-purge tests in `services_test.dart`, and updated `widget_test.dart` starting from the empty shelf before adding `The Clockwork Meridian`), and `flutter build web --release` (WASM dry-run OK).

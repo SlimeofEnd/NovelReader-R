@@ -767,5 +767,70 @@ No stars broke through.
       );
       c.dispose();
     });
+
+    test('Phase 15 fresh install starts empty and upgrade purges only bundled sample books', () async {
+      // Fresh install has zero novels/annotations while keeping Discover sources.
+      final fresh = AppController(
+        storage: StorageService(backend: InMemoryStorageBackend()),
+      );
+      await fresh.init();
+      expect(fresh.activeNovels, isEmpty);
+      expect(fresh.highlights, isEmpty);
+      expect(fresh.bookmarks, isEmpty);
+      expect(fresh.termRules, isEmpty);
+      expect(fresh.glossary, isEmpty);
+      expect(fresh.vocab, isEmpty);
+      expect(fresh.sources, isNotEmpty);
+      expect(fresh.activity.daily, isEmpty);
+      fresh.dispose();
+
+      // Upgrade from v1.0–v1.2 state strips bundled samples but keeps user titles.
+      final userNovel = Novel(
+        id: 'user-custom-1',
+        title: 'My Own Book',
+        author: 'User Author',
+        synopsis: '',
+        chapters: const [],
+        sourceKind: SourceKind.importedBook,
+        sourceFormat: 'EPUB',
+        addedAt: DateTime.now(),
+      );
+      final userHighlight = Highlight(
+        id: 'user-hl-1',
+        novelId: 'user-custom-1',
+        chapterIndex: 0,
+        paragraphIndex: 0,
+        quote: 'Keep this quote.',
+        color: HighlightColor.amber,
+        createdAt: DateTime.now(),
+      );
+      final legacyBackup = AppBackup(
+        exportedAt: DateTime.now(),
+        scope: BackupScope.full,
+        novels: [...SampleData.novels(), userNovel],
+        categories: SampleData.categories(),
+        highlights: [...SampleData.highlights(), userHighlight],
+        bookmarks: SampleData.bookmarks(),
+        termRules: SampleData.termRules(),
+        glossary: SampleData.glossary(),
+        vocab: SampleData.vocab(),
+        sources: SampleData.sources(),
+        activity: SampleData.activity(),
+      );
+      final backend = InMemoryStorageBackend();
+      await StorageService(backend: backend).saveState(legacyBackup.toJson());
+
+      final upgraded = AppController(storage: StorageService(backend: backend));
+      await upgraded.init();
+      expect(upgraded.activeNovels.map((n) => n.id).toList(), ['user-custom-1']);
+      expect(upgraded.highlights.map((h) => h.id).toList(), ['user-hl-1']);
+      expect(upgraded.bookmarks, isEmpty);
+      expect(upgraded.termRules, isEmpty);
+      expect(upgraded.glossary, isEmpty);
+      expect(upgraded.vocab, isEmpty);
+      expect(upgraded.activity.novelSeconds, isEmpty);
+      expect(upgraded.sources, isNotEmpty);
+      upgraded.dispose();
+    });
   });
 }

@@ -163,26 +163,85 @@ class AppController extends ChangeNotifier {
             : SampleData.sources();
         _activity = backup.activity;
         _settings = backup.settings ?? const ReaderSettings();
+        final purged = _purgeBundledSamples();
+        if (purged) {
+          unawaited(_persist());
+        }
       } catch (_) {
-        _seedSampleData();
+        _seedInitialState();
       }
     } else {
-      _seedSampleData();
+      _seedInitialState();
     }
     _initialized = true;
     notifyListeners();
   }
 
-  void _seedSampleData() {
+  /// Removes starter sample books/annotations bundled in v1.0.0–v1.2.0 while
+  /// preserving every title, note, highlight, and stat added by the user.
+  bool _purgeBundledSamples() {
+    final beforeNovels = _novels.length;
+    final beforeHl = _highlights.length;
+    final beforeBm = _bookmarks.length;
+    final beforeTerms = _termRules.length;
+    final beforeGlossary = _glossary.length;
+    final beforeVocab = _vocab.length;
+    final beforeSecs = _activity.novelSeconds.length;
+
+    _novels =
+        _novels.where((n) => !SampleData.bundledNovelIds.contains(n.id)).toList();
+    _highlights = _highlights
+        .where((h) =>
+            !SampleData.bundledHighlightIds.contains(h.id) &&
+            !SampleData.bundledNovelIds.contains(h.novelId))
+        .toList();
+    _bookmarks = _bookmarks
+        .where((b) =>
+            !SampleData.bundledBookmarkIds.contains(b.id) &&
+            !SampleData.bundledNovelIds.contains(b.novelId))
+        .toList();
+    _termRules = _termRules
+        .where((t) =>
+            !SampleData.bundledTermRuleIds.contains(t.id) &&
+            !SampleData.bundledNovelIds.contains(t.novelId))
+        .toList();
+    _glossary = _glossary
+        .where((g) =>
+            !SampleData.bundledGlossaryIds.contains(g.id) &&
+            !SampleData.bundledNovelIds.contains(g.novelId))
+        .toList();
+    _vocab = _vocab
+        .where((v) =>
+            !SampleData.bundledVocabIds.contains(v.id) &&
+            !SampleData.bundledNovelIds.contains(v.novelId))
+        .toList();
+
+    final cleanedNovelSeconds = Map<String, int>.from(_activity.novelSeconds)
+      ..removeWhere((k, _) => SampleData.bundledNovelIds.contains(k));
+    if (cleanedNovelSeconds.length != beforeSecs) {
+      _activity = _activity.copyWith(novelSeconds: cleanedNovelSeconds);
+    }
+
+    return _novels.length != beforeNovels ||
+        _highlights.length != beforeHl ||
+        _bookmarks.length != beforeBm ||
+        _termRules.length != beforeTerms ||
+        _glossary.length != beforeGlossary ||
+        _vocab.length != beforeVocab ||
+        cleanedNovelSeconds.length != beforeSecs;
+  }
+
+  void _seedInitialState() {
     _categories = SampleData.categories();
-    _novels = SampleData.novels();
-    _highlights = SampleData.highlights();
-    _bookmarks = SampleData.bookmarks();
-    _termRules = SampleData.termRules();
-    _glossary = SampleData.glossary();
-    _vocab = SampleData.vocab();
+    _novels = [];
+    _highlights = [];
+    _bookmarks = [];
+    _chapterNotes = [];
+    _termRules = [];
+    _glossary = [];
+    _vocab = [];
     _sources = SampleData.sources();
-    _activity = SampleData.activity();
+    _activity = const ReadingActivity();
     _settings = const ReaderSettings();
   }
 

@@ -26,39 +26,11 @@ void main() {
     await tester.pumpWidget(NovelReaderApp(controller: controller));
     await tester.pumpAndSettle();
 
-    // Library header ("Continue reading" serif + italic amber) & hero card
-    expect(find.text('Continue '), findsOneWidget);
-    expect(find.text('reading'), findsOneWidget);
-    expect(find.text('PICKING UP WHERE YOU LEFT OFF'), findsOneWidget);
-    expect(find.text('YOUR SHELF'), findsOneWidget);
-
-    // Filter to Books via the 3-icon segmented switcher pill matching reference UI
-    await tester.tap(find.byTooltip('Books'));
-    await tester.pumpAndSettle();
-    expect(find.text('Notes from an Orbital Almanac'), findsWidgets);
-
-    // Open book detail -> Reader
-    await tester.tap(find.text('Notes from an Orbital Almanac').last);
-    await tester.pumpAndSettle();
-    expect(find.text('Contents'), findsOneWidget);
-
-    await tester.tap(find.textContaining('Continue Ch.'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Paper in Microgravity'), findsWidgets);
-    expect(
-      find.textContaining('bookmark becomes a tiny anchor', findRichText: true),
-      findsOneWidget,
-    );
-
-    // Toggle reader chrome and back to HomeShell
-    await tester.tap(find.textContaining('Good typography works the same way'));
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pumpAndSettle();
-    expect(find.text('Speed Read'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.arrow_back));
-    await tester.pumpAndSettle();
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    // Fresh install starts with empty Library ("Bring your own books")
+    expect(find.textContaining('own books', findRichText: true), findsOneWidget);
+    expect(find.text('Add a book'), findsOneWidget);
+    expect(find.text('Browse free libraries'), findsOneWidget);
+    expect(find.text('PICKING UP WHERE YOU LEFT OFF'), findsNothing);
 
     // Discover tab (2nd tab in dock — tap Semantics label "Discover")
     await tester.tap(find.bySemanticsLabel('Discover'));
@@ -88,6 +60,37 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
 
+    // Back to Library -> newly added novel now appears on shelf
+    await tester.tap(find.bySemanticsLabel('Library'));
+    await tester.pumpAndSettle();
+    expect(find.text('Continue '), findsOneWidget);
+    expect(find.text('reading'), findsOneWidget);
+    expect(find.text('PICKING UP WHERE YOU LEFT OFF'), findsOneWidget);
+    expect(find.text('YOUR SHELF'), findsOneWidget);
+    expect(find.text('The Clockwork Meridian'), findsWidgets);
+
+    // Filter to Web novels via the 3-icon segmented switcher pill
+    await tester.tap(find.byTooltip('Web novels'));
+    await tester.pumpAndSettle();
+    expect(find.text('The Clockwork Meridian'), findsWidgets);
+
+    // Tap hero card -> opens ReaderScreen directly for the newly imported novel
+    await tester.tap(find.text('The Clockwork Meridian').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('The Brass Compass'), findsWidgets);
+    expect(
+      find.textContaining('Rain traced silver seams', findRichText: true),
+      findsOneWidget,
+    );
+
+    // Toggle reader chrome and back to HomeShell
+    await tester.tap(find.textContaining('Three delicate rings'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.text('Speed Read'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+
     // Stats tab
     await tester.tap(find.bySemanticsLabel('Stats'));
     await tester.pumpAndSettle();
@@ -95,7 +98,7 @@ void main() {
     expect(find.text('Custom'), findsOneWidget);
 
     // Open dedicated Reading progress / Achievements screen (55 badges) & Rank style picker
-    await tester.tap(find.text('Adept').first);
+    await tester.tap(find.text('Novice').first);
     await tester.pumpAndSettle();
     expect(find.textContaining('/ 55)'), findsOneWidget);
     await tester.tap(find.byTooltip('Rank theme style'));
