@@ -312,6 +312,93 @@ class _AiFeaturesScreenState extends State<AiFeaturesScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
                 children: [
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: palette.surface,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: palette.accent.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: palette.accent.withValues(alpha: 0.16),
+                              ),
+                              child: Icon(
+                                Icons.offline_bolt_outlined,
+                                color: palette.accent,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Local Offline Mode',
+                                style: TextStyle(
+                                  fontFamily: 'serif',
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.text,
+                                ),
+                              ),
+                            ),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: palette.accent,
+                                foregroundColor: darkOnAccent,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                              onPressed: () {
+                                setState(() {
+                                  _provider =
+                                      TranslationProviderKind.offlineDemo;
+                                  _modelCtrl.text =
+                                      TranslationService.modelOptions(
+                                    _provider,
+                                  ).first;
+                                  _manualModel = false;
+                                });
+                                widget.controller
+                                    .updateSettings(_buildCandidate());
+                              },
+                              child: const Text(
+                                'Use Offline',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Glossary substitution, bilingual stacking, and spoiler-free Story so far recaps work locally with zero API key or daily limit.',
+                          style: TextStyle(
+                            color: palette.mutedText,
+                            fontSize: 12.5,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
                   SubscreenSectionLabel('PROVIDER', palette: palette),
                   DropdownButtonFormField<TranslationProviderKind>(
                     initialValue: _provider,
@@ -1706,6 +1793,34 @@ class TabBarSettingsScreen extends StatelessWidget {
     );
   }
 
+  void _setTabCount(ReaderSettings s, int targetCount) {
+    final defaults = [
+      AppTabId.library,
+      AppTabId.discover,
+      AppTabId.stats,
+      AppTabId.notebook,
+      AppTabId.vocab,
+      AppTabId.settings,
+    ];
+    final next = List<AppTabId>.from(s.visibleTabs);
+    if (!next.contains(AppTabId.library)) next.insert(0, AppTabId.library);
+    if (!next.contains(AppTabId.settings)) next.add(AppTabId.settings);
+    while (next.length > targetCount) {
+      final removeIdx = next.lastIndexWhere(
+        (t) => t != AppTabId.library && t != AppTabId.settings,
+      );
+      if (removeIdx < 0) break;
+      next.removeAt(removeIdx);
+    }
+    for (final candidate in defaults) {
+      if (next.length >= targetCount) break;
+      if (!next.contains(candidate)) {
+        next.insert(next.length - 1, candidate);
+      }
+    }
+    controller.updateSettings(s.copyWith(visibleTabs: next));
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -1716,8 +1831,14 @@ class TabBarSettingsScreen extends StatelessWidget {
           s,
           systemBrightness: MediaQuery.platformBrightnessOf(context),
         );
-        final unused =
-            AppTabId.values.where((t) => !s.visibleTabs.contains(t)).toList();
+        final isNarrow = MediaQuery.of(context).size.width < 460;
+        final foldOverflow = isNarrow && s.visibleTabs.length >= 6;
+        final overflowSet = foldOverflow
+            ? {
+                for (var i = 3; i < s.visibleTabs.length - 1; i++)
+                  s.visibleTabs[i],
+              }
+            : const <AppTabId>{};
 
         return Scaffold(
           backgroundColor: palette.background,
@@ -1729,35 +1850,145 @@ class TabBarSettingsScreen extends StatelessWidget {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(20, 6, 20, 40),
                     children: [
-                      SubscreenSectionLabel('TABS (4 TO 6)', palette: palette),
-                      for (var i = 0; i < s.visibleTabs.length; i++) ...[
+                      // Live preview dock
+                      Container(
+                        height: 54,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: palette.surface,
+                          borderRadius: BorderRadius.circular(28),
+                          border: Border.all(color: palette.border),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceAround,
+                          children: [
+                            for (var i = 0; i < s.visibleTabs.length; i++) ...[
+                              if (!overflowSet.contains(s.visibleTabs[i])) ...[
+                                if (foldOverflow &&
+                                    i == s.visibleTabs.length - 1)
+                                  Icon(
+                                    Icons.more_horiz_rounded,
+                                    color: palette.accent,
+                                    size: 20,
+                                  ),
+                                Icon(
+                                  _iconFor(s.visibleTabs[i]),
+                                  size: 20,
+                                  color: (s.visibleTabs[i] ==
+                                              AppTabId.library ||
+                                          s.visibleTabs[i] == AppTabId.settings)
+                                      ? palette.mutedText
+                                      : palette.accent,
+                                ),
+                              ],
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      SubscreenSectionLabel(
+                        'TABS ON THE BAR',
+                        palette: palette,
+                      ),
+                      Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: palette.surfaceElevated,
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        child: Row(
+                          children: [
+                            for (final count in const [4, 5, 6])
+                              Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(20),
+                                  onTap: () => _setTabCount(s, count),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 10,
+                                    ),
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: s.visibleTabs.length == count
+                                          ? palette.accent
+                                              .withValues(alpha: 0.22)
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Text(
+                                      '$count',
+                                      style: TextStyle(
+                                        fontWeight:
+                                            s.visibleTabs.length == count
+                                                ? FontWeight.w600
+                                                : FontWeight.w500,
+                                        color: s.visibleTabs.length == count
+                                            ? (palette.isDark
+                                                ? palette.accent
+                                                : palette.text)
+                                            : palette.mutedText,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      if (foldOverflow) ...[
+                        Text(
+                          'Some tabs fold into More on this screen.',
+                          style: TextStyle(
+                            color: palette.mutedText,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                      ],
+                      Text(
+                        'Pick the tabs between Library and Settings.',
+                        style: TextStyle(
+                          color: palette.mutedText,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      for (var i = 0; i < s.visibleTabs.length; i++)
                         _tabRow(
                           index: i,
                           tab: s.visibleTabs[i],
                           locked: s.visibleTabs[i] == AppTabId.library ||
                               s.visibleTabs[i] == AppTabId.settings,
+                          inMore: overflowSet.contains(s.visibleTabs[i]),
                           palette: palette,
                           onTap: () => _swapMiddleTab(context, i, s),
                         ),
-                      ],
-                      if (s.visibleTabs.length < 6 && unused.isNotEmpty)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton.icon(
-                            onPressed: () {
-                              final next = List<AppTabId>.from(s.visibleTabs);
-                              next.insert(next.length - 1, unused.first);
-                              controller
-                                  .updateSettings(s.copyWith(visibleTabs: next));
-                            },
-                            icon: Icon(Icons.add_rounded, color: palette.accent),
-                            label: Text(
-                              'Add tab (${unused.first.label})',
-                              style: TextStyle(color: palette.accent),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () => controller.updateSettings(
+                            s.copyWith(
+                              visibleTabs: const [
+                                AppTabId.library,
+                                AppTabId.discover,
+                                AppTabId.stats,
+                                AppTabId.settings,
+                              ],
                             ),
                           ),
+                          icon: Icon(
+                            Icons.refresh_rounded,
+                            color: palette.accent,
+                            size: 18,
+                          ),
+                          label: Text(
+                            'Reset to default',
+                            style: TextStyle(color: palette.accent),
+                          ),
                         ),
-                      const SizedBox(height: 14),
+                      ),
+                      const SizedBox(height: 10),
                       SubscreenSectionLabel('STYLE', palette: palette),
                       _styleRadio(
                         title: 'Floating',
@@ -1822,6 +2053,7 @@ class TabBarSettingsScreen extends StatelessWidget {
     required int index,
     required AppTabId tab,
     required bool locked,
+    required bool inMore,
     required ReaderThemePalette palette,
     required VoidCallback onTap,
   }) =>
@@ -1832,19 +2064,48 @@ class TabBarSettingsScreen extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 2),
           child: Row(
             children: [
-              Icon(_iconFor(tab), color: palette.accent, size: 22),
+              Icon(
+                _iconFor(tab),
+                color: locked ? palette.mutedText : palette.accent,
+                size: 22,
+              ),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      tab.label,
-                      style: TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w500,
-                        color: palette.text,
-                      ),
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          tab.label,
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w500,
+                            color: palette.text,
+                          ),
+                        ),
+                        if (inMore)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: palette.surfaceElevated,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: palette.border),
+                            ),
+                            child: Text(
+                              'More',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                color: palette.mutedText,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                     Text(
                       'Tab ${index + 1}',

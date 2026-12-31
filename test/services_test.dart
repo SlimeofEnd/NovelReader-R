@@ -15,11 +15,13 @@ import 'package:novel_reader_r/services/extension_adapters.dart';
 import 'package:novel_reader_r/services/gamification_service.dart';
 import 'package:novel_reader_r/services/recap_service.dart';
 import 'package:novel_reader_r/services/sample_data.dart';
+import 'package:novel_reader_r/services/storage_service.dart';
 import 'package:novel_reader_r/services/term_replacer.dart';
 import 'package:novel_reader_r/services/translation_service.dart';
 import 'package:novel_reader_r/services/tts_engine.dart';
 import 'package:novel_reader_r/services/txt_parser.dart';
 import 'package:novel_reader_r/services/web_novel_importer.dart';
+import 'package:novel_reader_r/state/app_controller.dart';
 
 Uint8List _buildSyntheticEpub({String language = 'en'}) {
   final archive = Archive();
@@ -405,6 +407,39 @@ No stars broke through.
       expect(roundTrip.swipeBetweenTabs, isFalse);
       expect(roundTrip.pullDownToSearch, isFalse);
       expect(roundTrip.notifyReadingReminders, isTrue);
+    });
+
+    test('AppController keeps active tab pinned when visibleTabs changes size', () {
+      final c = AppController(storage: StorageService(backend: InMemoryStorageBackend()));
+      c.setTabIndex(3); // Settings in default 4-tab layout
+      expect(c.settings.visibleTabs[c.currentTabIndex], AppTabId.settings);
+      c.updateSettings(
+        c.settings.copyWith(
+          visibleTabs: const [
+            AppTabId.library,
+            AppTabId.discover,
+            AppTabId.stats,
+            AppTabId.notebook,
+            AppTabId.vocab,
+            AppTabId.settings,
+          ],
+        ),
+      );
+      expect(c.currentTabIndex, 5);
+      expect(c.settings.visibleTabs[c.currentTabIndex], AppTabId.settings);
+      c.updateSettings(
+        c.settings.copyWith(
+          visibleTabs: const [
+            AppTabId.library,
+            AppTabId.discover,
+            AppTabId.stats,
+            AppTabId.settings,
+          ],
+        ),
+      );
+      expect(c.currentTabIndex, 3);
+      expect(c.settings.visibleTabs[c.currentTabIndex], AppTabId.settings);
+      c.dispose();
     });
   });
 }

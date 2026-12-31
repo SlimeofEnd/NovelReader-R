@@ -214,12 +214,17 @@ class AppController extends ChangeNotifier {
 
   void updateSettings(ReaderSettings next) {
     final themeChanged = next.themePreset != _settings.themePreset;
+    final activeTab = _settings.visibleTabs[
+        _currentTabIndex.clamp(0, _settings.visibleTabs.length - 1)];
     _settings = next;
     if (themeChanged) {
       final used = {..._activity.themesUsed, next.themePreset.name}.toList();
       _activity = _activity.copyWith(themesUsed: used);
     }
-    if (_currentTabIndex >= _settings.visibleTabs.length) {
+    final relocated = _settings.visibleTabs.indexOf(activeTab);
+    if (relocated >= 0) {
+      _currentTabIndex = relocated;
+    } else if (_currentTabIndex >= _settings.visibleTabs.length) {
       _currentTabIndex = 0;
     }
     _commit();

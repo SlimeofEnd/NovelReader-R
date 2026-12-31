@@ -27,6 +27,7 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   bool _dockFolded = false;
+  bool _importOpen = false;
 
   AppController get controller => widget.controller;
 
@@ -60,6 +61,47 @@ class _HomeShellState extends State<HomeShell> {
         AppTabId.audio => ListeningScreen(controller: controller),
       };
 
+  void _showMoreTabsSheet(
+    BuildContext context,
+    List<AppTabId> tabs,
+    List<int> hiddenIndices,
+    ReaderThemePalette palette,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'More tabs',
+                style: TextStyle(
+                  fontFamily: 'serif',
+                  fontSize: 21,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (final idx in hiddenIndices)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(_iconFor(tabs[idx]), color: palette.accent),
+                  title: Text(tabs[idx].label),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    controller.setTabIndex(idx);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -79,6 +121,15 @@ class _HomeShellState extends State<HomeShell> {
                 ? controller.novelById(controller.ttsNovelId!)
                 : null) ??
             controller.mostRecentNovel;
+
+        final isNarrow = MediaQuery.of(context).size.width < 460;
+        final foldOverflow = s.floatingTabBar && isNarrow && tabs.length >= 6;
+        final displayedIndices = foldOverflow
+            ? [0, 1, 2, tabs.length - 1]
+            : List<int>.generate(tabs.length, (i) => i);
+        final overflowIndices = foldOverflow
+            ? [for (var i = 3; i < tabs.length - 1; i++) i]
+            : const <int>[];
 
         final pageStack = NotificationListener<ScrollNotification>(
           onNotification: (notification) {
@@ -191,7 +242,7 @@ class _HomeShellState extends State<HomeShell> {
                                     miniTarget,
                                   ),
                                 ),
-                              // Floating pill dock + adjacent circular '+' FAB
+                              // Floating pill dock + adjacent circular '+' / '×' FAB
                               Row(
                                 children: [
                                   Expanded(
@@ -219,7 +270,34 @@ class _HomeShellState extends State<HomeShell> {
                                         mainAxisAlignment:
                                             MainAxisAlignment.spaceAround,
                                         children: [
-                                          for (var i = 0; i < tabs.length; i++)
+                                          for (final i in displayedIndices) ...[
+                                            if (foldOverflow &&
+                                                i == tabs.length - 1)
+                                              InkWell(
+                                                borderRadius:
+                                                    BorderRadius.circular(26),
+                                                onTap: () => _showMoreTabsSheet(
+                                                  context,
+                                                  tabs,
+                                                  overflowIndices,
+                                                  palette,
+                                                ),
+                                                child: Padding(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    horizontal: 9,
+                                                    vertical: 10,
+                                                  ),
+                                                  child: Icon(
+                                                    Icons.more_horiz_rounded,
+                                                    size: 20,
+                                                    color: overflowIndices
+                                                            .contains(activeIdx)
+                                                        ? palette.accent
+                                                        : palette.mutedText,
+                                                  ),
+                                                ),
+                                              ),
                                             _dockItem(
                                               tab: tabs[i],
                                               selected: i == activeIdx,
@@ -232,6 +310,7 @@ class _HomeShellState extends State<HomeShell> {
                                                 }
                                               },
                                             ),
+                                          ],
                                         ],
                                       ),
                                     ),
@@ -239,29 +318,47 @@ class _HomeShellState extends State<HomeShell> {
                                   if (showFab) ...[
                                     const SizedBox(width: 12),
                                     Semantics(
-                                      label: 'Import web novel or book',
+                                      label: _importOpen
+                                          ? 'Close add menu'
+                                          : 'Import web novel or book',
                                       button: true,
                                       child: Material(
-                                        color: palette.accent,
-                                        shape: const CircleBorder(),
+                                        color: _importOpen
+                                            ? palette.surfaceElevated
+                                            : palette.accent,
+                                        shape: CircleBorder(
+                                          side: _importOpen
+                                              ? BorderSide(color: palette.border)
+                                              : BorderSide.none,
+                                        ),
                                         elevation: 4,
                                         child: InkWell(
                                           customBorder: const CircleBorder(),
                                           onTap: () => showAddImportSheet(
                                             context,
                                             controller,
+                                            onOpenChanged: () {
+                                              if (mounted) {
+                                                setState(() =>
+                                                    _importOpen = !_importOpen);
+                                              }
+                                            },
                                           ),
                                           child: SizedBox(
                                             width: 58,
                                             height: 58,
                                             child: Icon(
-                                              Icons.add,
-                                              size: 28,
-                                              color: palette.accent
-                                                          .computeLuminance() >
-                                                      0.35
-                                                  ? const Color(0xFF1A1510)
-                                                  : Colors.white,
+                                              _importOpen
+                                                  ? Icons.close_rounded
+                                                  : Icons.add,
+                                              size: 26,
+                                              color: _importOpen
+                                                  ? palette.text
+                                                  : (palette.accent
+                                                              .computeLuminance() >
+                                                          0.35
+                                                      ? const Color(0xFF1A1510)
+                                                      : Colors.white),
                                             ),
                                           ),
                                         ),

@@ -109,19 +109,33 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // Test floating Add popup from Library before leaving or verify inside Settings flow
     await openAndBack('Listening settings', 'PLAYBACK');
-    await openAndBack('AI features', 'REASONING EFFORT');
+    await openAndBack('AI features', 'Local Offline Mode');
+    await openAndBack('Vocabulary', 'Vocabulary');
     await openAndBack('Download settings', 'Download ahead');
     await openAndBack('Storage', 'Image cache');
     await openAndBack('Reading history', 'Removed');
     await openAndBack('Appearance', 'AMOLED black');
-    await openAndBack('Tab bar', 'Swipe between tabs');
+    await openAndBack('Tab bar', 'TABS ON THE BAR');
     await openAndBack('Notifications', 'CHANNELS');
+    await openAndBack('FAQ', 'Show tutorial again');
+
     await tester.scrollUntilVisible(
       find.text('Backup & restore'),
       -180,
       scrollable: find.byType(Scrollable).last,
     );
     expect(find.text('Backup & restore'), findsOneWidget);
+
+    // Jump back to Library and verify floating 3-step Add popup
+    await tester.tap(find.bySemanticsLabel('Library'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Import web novel or book'));
+    await tester.pumpAndSettle();
+    expect(find.text('What are you adding?'), findsOneWidget);
+    await tester.tap(find.text('Web novel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add Novel'), findsOneWidget);
   });
 }

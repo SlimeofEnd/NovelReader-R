@@ -9,9 +9,10 @@ import '../../services/tts_engine.dart';
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
 import 'achievements_screen.dart';
+import 'faq_screen.dart';
 import 'history_screen.dart';
-import 'notebook_vocab_screen.dart';
 import 'settings_subscreens.dart';
+import 'vocabulary_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.controller});
@@ -429,6 +430,191 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
+  void _showLanguageSheet(BuildContext context, ReaderThemePalette palette) {
+    const languages = <({String name, String code, String flag})>[
+      (name: 'English', code: 'EN', flag: 'GB'),
+      (name: 'Tiếng Việt', code: 'VI', flag: 'VN'),
+      (name: 'Bahasa Indonesia', code: 'ID', flag: 'ID'),
+      (name: 'ไทย', code: 'TH', flag: 'TH'),
+      (name: 'Español', code: 'ES', flag: 'ES'),
+      (name: 'Português', code: 'PT', flag: 'BR'),
+      (name: 'Français', code: 'FR', flag: 'FR'),
+      (name: 'Deutsch', code: 'DE', flag: 'DE'),
+      (name: 'Русский', code: 'RU', flag: 'RU'),
+      (name: 'العربية', code: 'AR', flag: 'SA'),
+      (name: 'हिन्दी', code: 'HI', flag: 'IN'),
+      (name: '日本語', code: 'JA', flag: 'JP'),
+      (name: '中文', code: 'ZH', flag: 'CN'),
+    ];
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => ListenableBuilder(
+        listenable: controller,
+        builder: (ctx, _) {
+          final current = controller.settings.appLanguage;
+          final isSystem = current == 'System default';
+          return SizedBox(
+            height: MediaQuery.of(ctx).size.height * 0.78,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                      color: palette.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    Icon(Icons.translate_rounded, color: palette.text, size: 22),
+                    const SizedBox(width: 10),
+                    const Text(
+                      'Language',
+                      style: TextStyle(
+                        fontFamily: 'serif',
+                        fontSize: 22,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () {
+                    controller.updateSettings(
+                      controller.settings.copyWith(appLanguage: 'System default'),
+                    );
+                    Navigator.pop(ctx);
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                    decoration: BoxDecoration(
+                      color: isSystem
+                          ? palette.accent.withValues(alpha: 0.16)
+                          : palette.surfaceElevated,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: isSystem ? palette.accent : palette.border,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: palette.background,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(Icons.public_rounded,
+                              color: palette.mutedText, size: 19),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            'System default',
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w600,
+                              color: isSystem ? palette.accent : palette.text,
+                            ),
+                          ),
+                        ),
+                        if (isSystem)
+                          Icon(Icons.check_rounded, color: palette.accent),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                for (final lang in languages)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () {
+                      controller.updateSettings(
+                        controller.settings.copyWith(appLanguage: lang.name),
+                      );
+                      Navigator.pop(ctx);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Saved preferred language: ${lang.name}. (UI copy uses English; Arabic/Hebrew RTL chapters supported natively.)',
+                          ),
+                        ),
+                      );
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 12),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 26,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: palette.surfaceElevated,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: palette.border),
+                            ),
+                            child: Text(
+                              lang.code,
+                              style: TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: palette.text,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Text(
+                              lang.name,
+                              style: TextStyle(
+                                fontSize: 15.5,
+                                color: current == lang.name
+                                    ? palette.accent
+                                    : palette.text,
+                                fontWeight: current == lang.name
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            lang.code,
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 11.5,
+                              color: palette.mutedText,
+                            ),
+                          ),
+                          if (current == lang.name) ...[
+                            const SizedBox(width: 8),
+                            Icon(Icons.check_rounded,
+                                size: 18, color: palette.accent),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = controller.settings;
@@ -580,10 +766,7 @@ class SettingsScreen extends StatelessWidget {
               palette: palette,
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => Scaffold(
-                    appBar: AppBar(title: const Text('Notebook & Vocab')),
-                    body: NotebookVocabScreen(controller: controller),
-                  ),
+                  builder: (_) => VocabularyScreen(controller: controller),
                 ),
               ),
             ),
@@ -690,11 +873,7 @@ class SettingsScreen extends StatelessWidget {
               title: 'Language',
               subtitle: s.appLanguage,
               palette: palette,
-              onTap: () => _showInfoDialog(
-                context,
-                'Language',
-                'UI strings currently use English with full RTL chapter & cover rendering verified on Arabic samples. Additional UI locale bundles can plug in via Flutter localization.',
-              ),
+              onTap: () => _showLanguageSheet(context, palette),
             ),
             _row(
               icon: Icons.view_column_outlined,
@@ -779,13 +958,10 @@ class SettingsScreen extends StatelessWidget {
               title: 'FAQ',
               subtitle: 'Answers to common questions',
               palette: palette,
-              onTap: () => _showInfoDialog(
-                context,
-                'Frequently Asked Questions',
-                '• Does reading work offline? Yes. EPUB, TXT, and fetched chapters stay on-device permanently.\n'
-                    '• Does restoring a books-only backup wipe web novels? No—Replace mode protects the other scope.\n'
-                    '• Are spoilers prevented in Story so far? Yes—Recap & Q&A strictly cap at your current chapter.\n'
-                    '• Are there ads or telemetry? No. NovelReader-R is completely ad-free and private.',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => FaqScreen(controller: controller),
+                ),
               ),
             ),
             _row(
