@@ -834,7 +834,7 @@ class SettingsScreen extends StatelessWidget {
               palette: palette,
               onTap: () {
                 final summary =
-                    'NovelReader-R 1.0.0 · titles=${controller.activeNovels.length} · theme=${s.themePreset.name} · mode=${s.readingMode.name}';
+                    'NovelReader-R 1.1.0 · titles=${controller.activeNovels.length} · theme=${s.themePreset.name} · mode=${s.readingMode.name}';
                 Clipboard.setData(ClipboardData(text: summary));
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Diagnostic summary copied to clipboard.')),
@@ -848,11 +848,12 @@ class SettingsScreen extends StatelessWidget {
               palette: palette,
               onTap: () => _showInfoDialog(
                 context,
-                'What\'s New · v1.0.0 (Clean-Room)',
-                '• Added Discover tab with Top picks, search, source cards, CUSTOM badges, and star toggles.\n'
-                    '• Redesigned Library with top utility circles, italic serif heading, category dots + counts, hero Resume card, and Grid/List/Compact toggle.\n'
-                    '• Upgraded Reading Stats with Custom date ranges, novel filter, 3-way Activity toggle, 24-hour Rhythm histogram, Genre bars, and Books in period.\n'
-                    '• Grouped Settings into clean sections with focused sheets and dedicated Reading Progress (9×9 ranks + 55 badges) screen.',
+                'What\'s New · v1.1.0 (Clean-Room)',
+                '• Dedicated pill-header sub-screens: Reader preferences, Listening settings (voice source, 0.75×–3× presets, custom pauses, pronunciation), Background sound, AI features (offline banner), Download settings, Update status, Storage, History, Appearance, Tab bar (live preview + More overflow), Notifications, FAQ, and Vocabulary/Flashcards (with text size slider).\n'
+                    '• Floating 3-step Add popup ("Add a book to your shelf") plus curated Public-domain libraries sheet.\n'
+                    '• Library 3-icon shelf switcher pill, Sort & Filter bottom sheet, dynamic SOURCE multi-select sheet, cover status ribbons, and Bring your own books empty state.\n'
+                    '• Selection toolbar customizer (ON THE TOOLBAR / UNDER ... / HIDDEN) and Reader layout/margin/page-label/tap-zone controls.\n'
+                    '• Rank theme style picker ("Reader\'s Journey", "Cultivation" 9 realms, or "Off").',
               ),
             ),
             _row(
@@ -882,7 +883,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Version 1.0.0 · Clean-Room Edition',
+                    'Version 1.1.0 · Clean-Room Edition',
                     style: TextStyle(
                       fontFamily: 'monospace',
                       fontSize: 11.5,
