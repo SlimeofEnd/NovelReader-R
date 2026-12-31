@@ -834,7 +834,7 @@ class SettingsScreen extends StatelessWidget {
               palette: palette,
               onTap: () {
                 final summary =
-                    'NovelReader-R 1.2.1 · titles=${controller.activeNovels.length} · theme=${s.themePreset.name} · mode=${s.readingMode.name}';
+                    'NovelReader-R 1.3.0 · titles=${controller.activeNovels.length} · theme=${s.themePreset.name} · mode=${s.readingMode.name}';
                 Clipboard.setData(ClipboardData(text: summary));
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Diagnostic summary copied to clipboard.')),
@@ -848,11 +848,11 @@ class SettingsScreen extends StatelessWidget {
               palette: palette,
               onTap: () => _showInfoDialog(
                 context,
-                'What\'s New · v1.2.1 (Clean-Room)',
-                '• Real public-HTML entry & TOC extraction adapters (Royal Road, Archive of Our Own, Scribble Hub, Syosetu, Kakuyomu, plus smart chronological generic extractor) with browser-like headers, UTF-8/charset decoding, full named+numeric entity decoding, and anti-bot challenge detection.\n'
-                    '• On-demand chapter fetching with loading/retry UI in ReaderScreen, batch offline downloads (up to 25 pending chapters), real refreshNovelFromSource update checks, Open source page / Mark all read menu items, remote coverUrl rendering with cloth fallback, and UTF-8 .txt imports.\n'
-                    '• Live Add Novel preview on Go, automatic Add to Library detection for multi-chapter TOCs, and polished DISCOVER / Add Custom Source bottom sheet.\n'
-                    '• Fresh installs now start completely empty ("Bring your own books"), and upgrades automatically remove previously bundled sample books while preserving user-added titles.',
+                'What\'s New · v1.3.0 (Clean-Room)',
+                '• Real embedded Chromium/WebKit WebView browser (webview_flutter) on Android & iOS with live JS rendering, site search bars, cookies, forms, real history (< / >), reload, progress bar, and live DOM snapshot into the Add Novel / TOC parser.\n'
+                    '• Open in system browser (url_launcher) fallback on Windows, Linux, and Web.\n'
+                    '• Real multi-source live search in Discover (Project Gutenberg via Gutendex JSON API, Syosetu Narou JSON API, Standard Ebooks, Kakuyomu) plus one-tap SEARCH ON WEBSITES chips for Royal Road, Scribble Hub, AO3, Novel Updates, Wikisource, Internet Archive, and custom sources.\n'
+                    '• EPUB-backed Project Gutenberg & Standard Ebooks adapters (direct offline .epub download), Kakuyomu __NEXT_DATA__ Apollo JSON parsing, and clean empty fresh installs.',
               ),
             ),
             _row(
@@ -863,7 +863,7 @@ class SettingsScreen extends StatelessWidget {
               onTap: () => _showInfoDialog(
                 context,
                 'Licenses & Clean-Room Notice',
-                'NovelReader-R is built in Flutter/Dart with archive, xml, http, shared_preferences, file_picker, and intl.\n\n'
+                'NovelReader-R is built in Flutter/Dart with archive, xml, http, shared_preferences, file_picker, intl, webview_flutter, and url_launcher.\n\n'
                     'Clean-room implementation authored from scratch based on public functional specifications only. No proprietary binaries, code, logos, or assets are included.',
               ),
             ),
@@ -882,7 +882,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Version 1.2.1 · Clean-Room Edition',
+                    'Version 1.3.0 · Clean-Room Edition',
                     style: TextStyle(
                       fontFamily: 'monospace',
                       fontSize: 11.5,

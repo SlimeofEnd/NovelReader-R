@@ -1,9 +1,9 @@
 ; Inno Setup 6 script for NovelReader-R (Windows x64)
 ; Build on Windows with:
-;   ISCC.exe /DMyAppVersion=1.2.1 /DMyOutputBaseFilename=NovelReader-R-v1.2.1-windows-x64-setup packaging\windows\installer.iss
+;   ISCC.exe /DMyAppVersion=1.3.0 /DMyOutputBaseFilename=NovelReader-R-v1.3.0-windows-x64-setup packaging\windows\installer.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.2.1"
+  #define MyAppVersion "1.3.0"
 #endif
 
 #ifndef MyOutputBaseFilename
