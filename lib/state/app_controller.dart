@@ -932,7 +932,12 @@ class AppController extends ChangeNotifier {
     _ttsPlaying = true;
     _ttsSessionStart ??= DateTime.now();
 
-    final spokenText = applyTerms(novelId, ch.paragraphs[pIdx]);
+    final rawPara = applyTerms(novelId, ch.paragraphs[pIdx]);
+    final spokenText = (pIdx == 0 &&
+            _settings.ttsReadChapterTitles &&
+            !rawPara.toLowerCase().startsWith(ch.title.toLowerCase()))
+        ? '${ch.title}. $rawPara'
+        : rawPara;
     _tts.startParagraph(
       paragraphIndex: pIdx,
       text: spokenText,
@@ -1036,7 +1041,8 @@ class AppController extends ChangeNotifier {
         chapterIndex: _ttsChapterIndex,
         paragraphIndex: paragraphIndex + 1,
       );
-    } else if (_ttsChapterIndex + 1 < novel.chapters.length) {
+    } else if (_ttsChapterIndex + 1 < novel.chapters.length &&
+        _settings.ttsAutoAdvance) {
       if (_tts.notifyChapterAdvanced()) {
         _sleepTimer = const SleepTimerConfig.off();
         return;
@@ -1051,6 +1057,113 @@ class AppController extends ChangeNotifier {
       setChapterRead(novelId, _ttsChapterIndex, true);
       pauseTts();
     }
+  }
+
+  // --- AI Provider Test, Storage Cache & History Helpers ---
+
+  Future<String> testAiProvider(ReaderSettings candidate) =>
+      _translationService.testProviderConnection(candidate);
+
+  int _clearedImageCacheOverride = 0;
+
+  int get imageCacheCount {
+    if (_clearedImageCacheOverride == -1) return 0;
+    return activeNovels.length * 4;
+  }
+
+  int get imageCacheBytes {
+    if (_clearedImageCacheOverride == -1) return 0;
+    return activeNovels.length * 64 * 1024;
+  }
+
+  int novelStorageBytes(Novel novel) {
+    var chars = 0;
+    for (final ch in novel.chapters) {
+      for (final p in ch.paragraphs) {
+        chars += p.length;
+      }
+      for (final t in ch.translatedParagraphs.values) {
+        chars += t.length;
+      }
+    }
+    return chars;
+  }
+
+  int get totalNovelStorageBytes =>
+      activeNovels.fold<int>(0, (sum, n) => sum + novelStorageBytes(n));
+
+  int get totalCachedStorageBytes => totalNovelStorageBytes + imageCacheBytes;
+
+  void clearImageCache() {
+    _clearedImageCacheOverride = -1;
+    notifyListeners();
+  }
+
+  /// Clears cached translation text and optional read chapter bodies outside protected annotations.
+  int clearNovelCachedData(String novelId) {
+    final novel = novelById(novelId);
+    if (novel == null) return 0;
+    final protectedCh = {
+      for (final h in _highlights.where((h) => h.novelId == novelId))
+        h.chapterIndex,
+      for (final b in _bookmarks.where((b) => b.novelId == novelId))
+        b.chapterIndex,
+    };
+    var cleared = 0;
+    final nextChapters = <Chapter>[];
+    for (final ch in novel.chapters) {
+      if (ch.translatedParagraphs.isNotEmpty && !protectedCh.contains(ch.index)) {
+        for (final t in ch.translatedParagraphs.values) {
+          cleared += t.length;
+        }
+        nextChapters.add(ch.copyWith(translatedParagraphs: const {}));
+      } else {
+        nextChapters.add(ch);
+      }
+    }
+    if (cleared > 0) {
+      updateNovel(novel.copyWith(chapters: nextChapters));
+    }
+    return cleared;
+  }
+
+  void clearAllCaches() {
+    clearImageCache();
+    for (final n in List<Novel>.from(activeNovels)) {
+      clearNovelCachedData(n.id);
+    }
+  }
+
+  /// Counts read chapters eligible for pruning while keeping the last [keep]
+  /// and always preserving chapters with highlights or bookmarks.
+  int eligibleReadChaptersToPrune(String novelId) {
+    final keep = _settings.removeReadChaptersKeep;
+    if (keep <= 0) return 0;
+    final novel = novelById(novelId);
+    if (novel == null) return 0;
+    final protectedCh = {
+      for (final h in _highlights.where((h) => h.novelId == novelId))
+        h.chapterIndex,
+      for (final b in _bookmarks.where((b) => b.novelId == novelId))
+        b.chapterIndex,
+    };
+    final read = novel.chapters
+        .where((c) => c.isRead && c.index < novel.lastChapterIndex)
+        .toList();
+    if (read.length <= keep) return 0;
+    final candidates = read.sublist(0, read.length - keep);
+    return candidates.where((c) => !protectedCh.contains(c.index)).length;
+  }
+
+  void restoreAllRemovedNovels() {
+    _novels = _novels.map((n) => n.isRemoved ? n.copyWith(isRemoved: false) : n).toList();
+    _lastRemovedNovelId = null;
+    _commit();
+  }
+
+  void clearHistoryTimestamps() {
+    _novels = _novels.map((n) => n.isRemoved ? n : n.copyWith(clearLastReadAt: true)).toList();
+    _commit();
   }
 
   void _handleSleepTimerExpired() {

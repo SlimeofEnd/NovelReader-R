@@ -919,53 +919,74 @@ class _ReaderScreenState extends State<ReaderScreen> {
 
     final translation = chapter.translatedParagraphs[pIdx];
 
-    return GestureDetector(
-      onLongPress: () => _showParagraphActions(novel, chapter, pIdx),
-      child: Container(
-        margin: EdgeInsets.only(bottom: settings.paragraphSpacing),
-        padding: bgColor == Colors.transparent
-            ? EdgeInsets.zero
-            : const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Column(
-          crossAxisAlignment:
-              novel.rtl ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-          children: [
-            InkWell(
-              borderRadius: BorderRadius.circular(6),
-              hoverColor: palette.accent.withValues(alpha: 0.06),
-              onTap: () => setState(() => _chromeVisible = !_chromeVisible),
-              onDoubleTap: () => _showParagraphActions(novel, chapter, pIdx),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                child: content,
+    final isTtsInChapter = widget.controller.ttsNovelId == novel.id &&
+        widget.controller.ttsChapterIndex == chapter.index &&
+        widget.controller.ttsPlaying;
+
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 220),
+      opacity: (isTtsInChapter && !isTtsHere && settings.ttsDimOtherParagraphs)
+          ? 0.38
+          : 1.0,
+      child: GestureDetector(
+        onLongPress: () => _showParagraphActions(novel, chapter, pIdx),
+        child: Container(
+          margin: EdgeInsets.only(bottom: settings.paragraphSpacing),
+          padding: bgColor == Colors.transparent
+              ? EdgeInsets.zero
+              : const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Column(
+            crossAxisAlignment:
+                novel.rtl ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+            children: [
+              InkWell(
+                borderRadius: BorderRadius.circular(6),
+                hoverColor: palette.accent.withValues(alpha: 0.06),
+                onTap: () {
+                  if (isTtsInChapter && settings.ttsTapToJump) {
+                    widget.controller.startTts(
+                      novelId: novel.id,
+                      chapterIndex: chapter.index,
+                      paragraphIndex: pIdx,
+                    );
+                  } else {
+                    setState(() => _chromeVisible = !_chromeVisible);
+                  }
+                },
+                onDoubleTap: () => _showParagraphActions(novel, chapter, pIdx),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  child: content,
+                ),
               ),
-            ),
-            if (settings.bilingualMode && translation != null) ...[
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-                decoration: BoxDecoration(
-                  color: palette.surfaceElevated,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border(
-                    left: BorderSide(color: palette.accent, width: 2.5),
+              if (settings.bilingualMode && translation != null) ...[
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+                  decoration: BoxDecoration(
+                    color: palette.surfaceElevated,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border(
+                      left: BorderSide(color: palette.accent, width: 2.5),
+                    ),
+                  ),
+                  child: Text(
+                    translation,
+                    style: TextStyle(
+                      fontSize: (settings.fontSize - 2).clamp(12.0, 28.0),
+                      color: palette.mutedText,
+                      height: 1.5,
+                    ),
                   ),
                 ),
-                child: Text(
-                  translation,
-                  style: TextStyle(
-                    fontSize: (settings.fontSize - 2).clamp(12.0, 28.0),
-                    color: palette.mutedText,
-                    height: 1.5,
-                  ),
-                ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -1291,13 +1312,39 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                       chapterIndex: chIdx,
                                       paragraphIndex: _currentParagraphIndex,
                                     );
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (_) => ListeningScreen(
-                                          controller: widget.controller,
+                                    if (widget.controller.settings
+                                        .ttsOpenPlayerOnListen) {
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder: (_) => ListeningScreen(
+                                            controller: widget.controller,
+                                          ),
                                         ),
-                                      ),
-                                    );
+                                      );
+                                    } else {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: const Text(
+                                            'Listening on page.',
+                                          ),
+                                          action: SnackBarAction(
+                                            label: 'Open player',
+                                            onPressed: () {
+                                              Navigator.of(context).push(
+                                                MaterialPageRoute(
+                                                  builder: (_) =>
+                                                      ListeningScreen(
+                                                    controller:
+                                                        widget.controller,
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                        ),
+                                      );
+                                    }
                                   },
                                 ),
                                 _barTool(

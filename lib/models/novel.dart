@@ -324,6 +324,7 @@ class Novel {
     int? lastChapterIndex,
     int? lastParagraphIndex,
     DateTime? lastReadAt,
+    bool clearLastReadAt = false,
     DateTime? addedAt,
     String? translatedTitle,
     bool clearTranslatedTitle = false,
@@ -356,7 +357,7 @@ class Novel {
       status: status ?? this.status,
       lastChapterIndex: lastChapterIndex ?? this.lastChapterIndex,
       lastParagraphIndex: lastParagraphIndex ?? this.lastParagraphIndex,
-      lastReadAt: lastReadAt ?? this.lastReadAt,
+      lastReadAt: clearLastReadAt ? null : (lastReadAt ?? this.lastReadAt),
       addedAt: addedAt ?? this.addedAt,
       translatedTitle:
           clearTranslatedTitle ? null : (translatedTitle ?? this.translatedTitle),

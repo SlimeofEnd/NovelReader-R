@@ -4,6 +4,7 @@ import '../../models/novel.dart';
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/book_cover.dart';
+import 'history_screen.dart';
 import 'novel_detail_screen.dart';
 import 'reader_screen.dart';
 
@@ -286,72 +287,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   void _showHistorySheet() {
-    final removed = widget.controller.removedNovels;
-    final all = widget.controller.allNovels
-        .where((n) => n.lastReadAt != null || n.isRemoved)
-        .toList()
-      ..sort((a, b) => (b.lastReadAt ?? DateTime(1970))
-          .compareTo(a.lastReadAt ?? DateTime(1970)));
-
-    showModalBottomSheet(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Reading History (${removed.length} removed)',
-                style: const TextStyle(
-                  fontFamily: 'serif',
-                  fontSize: 20,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 10),
-              if (all.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Text('No reading history yet.'),
-                )
-              else
-                Flexible(
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: all.length,
-                    itemBuilder: (_, i) {
-                      final n = all[i];
-                      return ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(n.displayTitle),
-                        subtitle: Text(
-                          'Ch. ${n.lastChapterIndex + 1}/${n.chapters.length}'
-                          '${n.isRemoved ? " · Removed" : ""}',
-                        ),
-                        trailing: n.isRemoved
-                            ? TextButton(
-                                onPressed: () {
-                                  widget.controller.restoreNovel(n.id);
-                                  Navigator.pop(ctx);
-                                },
-                                child: const Text('Restore'),
-                              )
-                            : const Icon(Icons.open_in_new, size: 18),
-                        onTap: n.isRemoved
-                            ? null
-                            : () {
-                                Navigator.pop(ctx);
-                                _openReader(n);
-                              },
-                      );
-                    },
-                  ),
-                ),
-            ],
-          ),
-        ),
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => HistoryScreen(controller: widget.controller),
       ),
     );
   }

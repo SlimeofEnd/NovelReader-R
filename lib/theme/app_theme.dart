@@ -30,11 +30,40 @@ class ReaderThemePalette {
     Brightness systemBrightness = Brightness.dark,
   }) {
     final accent = Color(settings.accentColorValue);
+    if (settings.einkHighContrast) {
+      return const ReaderThemePalette(
+        background: Color(0xFFFFFFFF),
+        surface: Color(0xFFFFFFFF),
+        surfaceElevated: Color(0xFFEEEEEE),
+        text: Color(0xFF000000),
+        mutedText: Color(0xFF333333),
+        border: Color(0xFF000000),
+        accent: Color(0xFF000000),
+        isDark: false,
+        isEink: true,
+      );
+    }
+
     final preset = settings.themePreset == ReaderThemePreset.system
         ? (systemBrightness == Brightness.dark
             ? ReaderThemePreset.dark
             : ReaderThemePreset.light)
         : settings.themePreset;
+
+    if (settings.amoledBlack &&
+        (preset == ReaderThemePreset.dark ||
+            preset == ReaderThemePreset.amoled)) {
+      return ReaderThemePalette(
+        background: const Color(0xFF000000),
+        surface: const Color(0xFF0B0B0B),
+        surfaceElevated: const Color(0xFF161616),
+        text: const Color(0xFFECEAE6),
+        mutedText: const Color(0xFF9A958E),
+        border: const Color(0xFF262626),
+        accent: accent,
+        isDark: true,
+      );
+    }
 
     switch (preset) {
       case ReaderThemePreset.light:
@@ -191,6 +220,17 @@ class ReaderThemePalette {
           borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
         ),
       ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: accent,
+        inactiveTrackColor: isDark
+            ? Colors.white.withValues(alpha: 0.22)
+            : Colors.black.withValues(alpha: 0.16),
+        thumbColor: accent,
+        activeTickMarkColor: Colors.transparent,
+        inactiveTickMarkColor: isDark
+            ? Colors.white.withValues(alpha: 0.35)
+            : Colors.black.withValues(alpha: 0.28),
+      ),
     );
   }
 }
@@ -199,11 +239,12 @@ class AccentSwatches {
   const AccentSwatches._();
 
   static const List<({String label, int value})> options = [
-    (label: 'Warm Amber', value: 0xFFD4A36A),
-    (label: 'Forest Sage', value: 0xFF6B9E78),
-    (label: 'Slate Indigo', value: 0xFF7B93C9),
+    (label: 'Gold', value: 0xFFD4A36A),
     (label: 'Terracotta', value: 0xFFC97B63),
-    (label: 'Plum Rose', value: 0xFFC97B9A),
-    (label: 'Teal Ink', value: 0xFF5FA8A5),
+    (label: 'Rose', value: 0xFFC97B9A),
+    (label: 'Lavender', value: 0xFF9C89C9),
+    (label: 'Sky', value: 0xFF6B9EC9),
+    (label: 'Teal', value: 0xFF5FA8A5),
+    (label: 'Sage', value: 0xFF83A86B),
   ];
 }

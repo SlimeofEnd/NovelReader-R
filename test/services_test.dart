@@ -367,5 +367,44 @@ No stars broke through.
       expect(isAllowedOpdsEndpoint(Uri.parse('https://example.org/opds')), isTrue);
       expect(isAllowedOpdsEndpoint(Uri.parse('http://example.org/opds')), isFalse);
     });
+
+    test('ReaderSettings persists new sub-screen fields while omitting API key', () {
+      const configured = ReaderSettings(
+        ttsAutoAdvance: false,
+        ttsPlayAlongsideOtherAudio: true,
+        ttsOpenPlayerOnListen: true,
+        ttsTapToJump: true,
+        ttsDimOtherParagraphs: true,
+        ttsReadChapterTitles: false,
+        translationApiKey: 'sk-never-backup',
+        aiReasoningEffort: 'high',
+        downloadAheadChapters: 10,
+        removeReadChaptersKeep: 5,
+        autoDownloadNewChapters: true,
+        openBookAfterImport: false,
+        amoledBlack: true,
+        swipeBetweenTabs: false,
+        pullDownToSearch: false,
+        notifyReadingReminders: true,
+      );
+      final encoded = configured.toJson();
+      expect(encoded.containsKey('translationApiKey'), isFalse);
+      final roundTrip = ReaderSettings.fromJson(encoded);
+      expect(roundTrip.ttsAutoAdvance, isFalse);
+      expect(roundTrip.ttsPlayAlongsideOtherAudio, isTrue);
+      expect(roundTrip.ttsOpenPlayerOnListen, isTrue);
+      expect(roundTrip.ttsTapToJump, isTrue);
+      expect(roundTrip.ttsDimOtherParagraphs, isTrue);
+      expect(roundTrip.ttsReadChapterTitles, isFalse);
+      expect(roundTrip.aiReasoningEffort, 'high');
+      expect(roundTrip.downloadAheadChapters, 10);
+      expect(roundTrip.removeReadChaptersKeep, 5);
+      expect(roundTrip.autoDownloadNewChapters, isTrue);
+      expect(roundTrip.openBookAfterImport, isFalse);
+      expect(roundTrip.amoledBlack, isTrue);
+      expect(roundTrip.swipeBetweenTabs, isFalse);
+      expect(roundTrip.pullDownToSearch, isFalse);
+      expect(roundTrip.notifyReadingReminders, isTrue);
+    });
   });
 }

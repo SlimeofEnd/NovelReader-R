@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
+import '../screens/reader_screen.dart';
 
 /// Shared Add / Import bottom sheet launched from the floating + FAB
 /// on Library, Discover, or individual source cards.
@@ -18,6 +19,16 @@ void showAddImportSheet(
   String? errorMsg;
   var busy = false;
   final outerMessenger = ScaffoldMessenger.of(context);
+  final outerNav = Navigator.of(context);
+
+  void maybeOpen(String novelId) {
+    if (!controller.settings.openBookAfterImport) return;
+    outerNav.push(
+      MaterialPageRoute(
+        builder: (_) => ReaderScreen(controller: controller, novelId: novelId),
+      ),
+    );
+  }
 
   showModalBottomSheet(
     context: context,
@@ -90,6 +101,7 @@ void showAddImportSheet(
                                       ),
                                     ),
                                   );
+                                  maybeOpen(res.novel.id);
                                 } catch (e) {
                                   setSheetState(() {
                                     busy = false;
@@ -133,6 +145,7 @@ void showAddImportSheet(
                                           Text('Imported EPUB "${imported.title}".'),
                                     ),
                                   );
+                                  maybeOpen(imported.id);
                                 } else {
                                   final text = String.fromCharCodes(bytes);
                                   final imported = controller.importTxtContent(
@@ -150,6 +163,7 @@ void showAddImportSheet(
                                           Text('Imported TXT "${imported.title}".'),
                                     ),
                                   );
+                                  maybeOpen(imported.id);
                                 }
                               } catch (e) {
                                 setSheetState(
@@ -206,6 +220,7 @@ void showAddImportSheet(
                           ),
                         ),
                       );
+                      maybeOpen(imported.id);
                     },
                     icon: const Icon(Icons.note_add_outlined),
                     label: const Text('Save TXT Book'),

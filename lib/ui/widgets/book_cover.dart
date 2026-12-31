@@ -86,18 +86,22 @@ class BookCover extends StatelessWidget {
           ),
           // Title & author typography (or monogram on mini thumbnails).
           if (width < 68)
-            Center(
+            Positioned.fill(
               child: Padding(
-                padding: const EdgeInsets.only(left: 6),
-                child: Text(
-                  novel.displayTitle.isNotEmpty
-                      ? novel.displayTitle.substring(0, 1).toUpperCase()
-                      : 'N',
-                  style: TextStyle(
-                    color: const Color(0xFFFAF6F0),
-                    fontFamily: 'serif',
-                    fontSize: width * 0.44,
-                    fontWeight: FontWeight.w700,
+                padding: const EdgeInsets.fromLTRB(15, 13, 13, 15),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    novel.displayTitle.isNotEmpty
+                        ? novel.displayTitle.substring(0, 1).toUpperCase()
+                        : 'N',
+                    style: TextStyle(
+                      color: const Color(0xFFFAF6F0),
+                      fontFamily: 'serif',
+                      fontSize: width * 0.38,
+                      fontWeight: FontWeight.w700,
+                      height: 1.0,
+                    ),
                   ),
                 ),
               ),

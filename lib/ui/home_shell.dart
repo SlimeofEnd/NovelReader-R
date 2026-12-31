@@ -15,9 +15,20 @@ import 'widgets/import_sheet.dart';
 
 /// Floating pill dock + circular '+' FAB + floating circular-cover mini-player,
 /// matching the layout hierarchy from the user's reference screenshots.
-class HomeShell extends StatelessWidget {
+/// Supports folding the floating dock into a compact pill on downward scroll
+/// and optional horizontal swipe between tabs.
+class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.controller});
   final AppController controller;
+
+  @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<HomeShell> {
+  bool _dockFolded = false;
+
+  AppController get controller => widget.controller;
 
   IconData _iconFor(AppTabId id) => switch (id) {
         AppTabId.library => Icons.menu_book_outlined,
@@ -69,19 +80,51 @@ class HomeShell extends StatelessWidget {
                 : null) ??
             controller.mostRecentNovel;
 
+        final pageStack = NotificationListener<ScrollNotification>(
+          onNotification: (notification) {
+            if (!s.floatingTabBar) return false;
+            if (notification.metrics.axis == Axis.vertical &&
+                notification is ScrollUpdateNotification) {
+              final delta = notification.scrollDelta ?? 0;
+              if (delta > 6 && !_dockFolded) {
+                setState(() => _dockFolded = true);
+              } else if (delta < -6 && _dockFolded) {
+                setState(() => _dockFolded = false);
+              }
+            }
+            return false;
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onHorizontalDragEnd: s.swipeBetweenTabs
+                ? (details) {
+                    final vx = details.primaryVelocity ?? 0;
+                    if (vx < -380 && activeIdx < tabs.length - 1) {
+                      controller.setTabIndex(activeIdx + 1);
+                      if (_dockFolded) setState(() => _dockFolded = false);
+                    } else if (vx > 380 && activeIdx > 0) {
+                      controller.setTabIndex(activeIdx - 1);
+                      if (_dockFolded) setState(() => _dockFolded = false);
+                    }
+                  }
+                : null,
+            child: IndexedStack(
+              index: activeIdx,
+              children: [for (final t in tabs) _screenFor(t)],
+            ),
+          ),
+        );
+
         return Scaffold(
           body: Stack(
             children: [
-              IndexedStack(
-                index: activeIdx,
-                children: [for (final t in tabs) _screenFor(t)],
-              ),
+              pageStack,
               if (s.floatingTabBar)
                 Positioned(
                   left: 0,
                   right: 0,
                   bottom: 0,
-                  height: 168,
+                  height: _dockFolded ? 88 : 168,
                   child: IgnorePointer(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
@@ -106,85 +149,129 @@ class HomeShell extends StatelessWidget {
                   bottom: 12,
                   child: SafeArea(
                     top: false,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Floating circular-cover mini-player bar
-                        if (miniTarget != null && activeTab != AppTabId.audio)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: _miniPlayerBar(context, palette, miniTarget),
-                          ),
-                        // Floating pill dock + adjacent circular '+' FAB
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Container(
-                                height: 60,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 6,
+                    child: _dockFolded
+                        ? Align(
+                            alignment: Alignment.centerLeft,
+                            child: Semantics(
+                              label: 'Expand navigation dock',
+                              button: true,
+                              child: Material(
+                                color: palette.surface,
+                                shape: CircleBorder(
+                                  side: BorderSide(color: palette.border),
                                 ),
-                                decoration: BoxDecoration(
-                                  color: palette.surface,
-                                  borderRadius: BorderRadius.circular(32),
-                                  border: Border.all(color: palette.border),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.38),
-                                      blurRadius: 18,
-                                      offset: const Offset(0, 6),
-                                    ),
-                                  ],
-                                ),
-                                child: Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceAround,
-                                  children: [
-                                    for (var i = 0; i < tabs.length; i++)
-                                      _dockItem(
-                                        tab: tabs[i],
-                                        selected: i == activeIdx,
-                                        palette: palette,
-                                        onTap: () => controller.setTabIndex(i),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            if (showFab) ...[
-                              const SizedBox(width: 12),
-                              Semantics(
-                                label: 'Import web novel or book',
-                                button: true,
-                                child: Material(
-                                  color: palette.accent,
-                                  shape: const CircleBorder(),
-                                  elevation: 4,
-                                  child: InkWell(
-                                    customBorder: const CircleBorder(),
-                                    onTap: () =>
-                                        showAddImportSheet(context, controller),
-                                    child: SizedBox(
-                                      width: 58,
-                                      height: 58,
-                                      child: Icon(
-                                        Icons.add,
-                                        size: 28,
-                                        color: palette.accent.computeLuminance() >
-                                                0.35
-                                            ? const Color(0xFF1A1510)
-                                            : Colors.white,
-                                      ),
+                                elevation: 6,
+                                child: InkWell(
+                                  customBorder: const CircleBorder(),
+                                  onTap: () =>
+                                      setState(() => _dockFolded = false),
+                                  child: SizedBox(
+                                    width: 54,
+                                    height: 54,
+                                    child: Icon(
+                                      _activeIconFor(activeTab),
+                                      color: palette.accent,
                                     ),
                                   ),
                                 ),
                               ),
+                            ),
+                          )
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // Floating circular-cover mini-player bar
+                              if (miniTarget != null &&
+                                  activeTab != AppTabId.audio)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: _miniPlayerBar(
+                                    context,
+                                    palette,
+                                    miniTarget,
+                                  ),
+                                ),
+                              // Floating pill dock + adjacent circular '+' FAB
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Container(
+                                      height: 60,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 6,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: palette.surface,
+                                        borderRadius: BorderRadius.circular(32),
+                                        border:
+                                            Border.all(color: palette.border),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black
+                                                .withValues(alpha: 0.38),
+                                            blurRadius: 18,
+                                            offset: const Offset(0, 6),
+                                          ),
+                                        ],
+                                      ),
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceAround,
+                                        children: [
+                                          for (var i = 0; i < tabs.length; i++)
+                                            _dockItem(
+                                              tab: tabs[i],
+                                              selected: i == activeIdx,
+                                              palette: palette,
+                                              onTap: () {
+                                                controller.setTabIndex(i);
+                                                if (_dockFolded) {
+                                                  setState(() =>
+                                                      _dockFolded = false);
+                                                }
+                                              },
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  if (showFab) ...[
+                                    const SizedBox(width: 12),
+                                    Semantics(
+                                      label: 'Import web novel or book',
+                                      button: true,
+                                      child: Material(
+                                        color: palette.accent,
+                                        shape: const CircleBorder(),
+                                        elevation: 4,
+                                        child: InkWell(
+                                          customBorder: const CircleBorder(),
+                                          onTap: () => showAddImportSheet(
+                                            context,
+                                            controller,
+                                          ),
+                                          child: SizedBox(
+                                            width: 58,
+                                            height: 58,
+                                            child: Icon(
+                                              Icons.add,
+                                              size: 28,
+                                              color: palette.accent
+                                                          .computeLuminance() >
+                                                      0.35
+                                                  ? const Color(0xFF1A1510)
+                                                  : Colors.white,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
                             ],
-                          ],
-                        ),
-                      ],
-                    ),
+                          ),
                   ),
                 ),
             ],

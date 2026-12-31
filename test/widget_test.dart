@@ -82,18 +82,46 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    // Scroll Stats down to verify YOUR RHYTHM section
+    // Scroll Stats down to verify YOUR RHYTHM section and floating dock folding
     await tester.drag(find.text('Reading stats'), const Offset(0, -500));
     await tester.pumpAndSettle();
     expect(find.text('YOUR RHYTHM'), findsOneWidget);
+    expect(find.bySemanticsLabel('Expand navigation dock'), findsOneWidget);
 
-    // Settings tab (clean grouped list)
+    // Re-expand dock and open Settings tab (clean grouped list) + dedicated sub-screens
+    await tester.tap(find.bySemanticsLabel('Expand navigation dock'));
+    await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('Offline & Ad-Free'), findsOneWidget);
-    expect(find.text('Reader preferences'), findsOneWidget);
-    await tester.drag(find.text('Reader preferences'), const Offset(0, -500));
-    await tester.pumpAndSettle();
+
+    Future<void> openAndBack(String rowLabel, String expectedText) async {
+      await tester.scrollUntilVisible(
+        find.text(rowLabel).first,
+        180,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(rowLabel).first);
+      await tester.pumpAndSettle();
+      expect(find.text(expectedText), findsWidgets);
+      await tester.tap(find.bySemanticsLabel('Back'));
+      await tester.pumpAndSettle();
+    }
+
+    await openAndBack('Listening settings', 'PLAYBACK');
+    await openAndBack('AI features', 'REASONING EFFORT');
+    await openAndBack('Download settings', 'Download ahead');
+    await openAndBack('Storage', 'Image cache');
+    await openAndBack('Reading history', 'Removed');
+    await openAndBack('Appearance', 'AMOLED black');
+    await openAndBack('Tab bar', 'Swipe between tabs');
+    await openAndBack('Notifications', 'CHANNELS');
+    await tester.scrollUntilVisible(
+      find.text('Backup & restore'),
+      -180,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(find.text('Backup & restore'), findsOneWidget);
   });
 }

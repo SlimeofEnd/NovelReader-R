@@ -9,9 +9,9 @@ import '../../services/tts_engine.dart';
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
 import 'achievements_screen.dart';
-import 'listening_screen.dart';
+import 'history_screen.dart';
 import 'notebook_vocab_screen.dart';
-import 'reader_screen.dart';
+import 'settings_subscreens.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.controller});
@@ -48,91 +48,6 @@ class SettingsScreen extends StatelessWidget {
             child: const Text('Save'),
           ),
         ],
-      ),
-    );
-  }
-
-  void _showAppearanceSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => ListenableBuilder(
-        listenable: controller,
-        builder: (ctx, _) {
-          final s = controller.settings;
-          final palette = ReaderThemePalette.resolve(
-            s,
-            systemBrightness: MediaQuery.platformBrightnessOf(ctx),
-          );
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Appearance',
-                    style: TextStyle(fontFamily: 'serif', fontSize: 22, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text('Paper Theme', style: TextStyle(fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final preset in ReaderThemePreset.values)
-                        ChoiceChip(
-                          label: Text(preset.label),
-                          selected: s.themePreset == preset,
-                          onSelected: (_) => controller
-                              .updateSettings(s.copyWith(themePreset: preset)),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  const Text('Accent Color', style: TextStyle(fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 10,
-                    children: [
-                      for (final sw in AccentSwatches.options)
-                        InkWell(
-                          borderRadius: BorderRadius.circular(20),
-                          onTap: () => controller.updateSettings(
-                            s.copyWith(accentColorValue: sw.value),
-                          ),
-                          child: Container(
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              color: Color(sw.value),
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: s.accentColorValue == sw.value
-                                    ? palette.text
-                                    : Colors.transparent,
-                                width: 2.5,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Show Reading Lamp on Library'),
-                    value: s.showReadingLamp,
-                    onChanged: (v) => controller
-                        .updateSettings(s.copyWith(showReadingLamp: v)),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
       ),
     );
   }
@@ -239,85 +154,6 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  void _showListeningSettingsSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      builder: (ctx) => ListenableBuilder(
-        listenable: controller,
-        builder: (ctx, _) {
-          final s = controller.settings;
-          final voice = VoiceCatalog.byId(s.selectedVoiceId);
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Listening settings',
-                    style: TextStyle(fontFamily: 'serif', fontSize: 22, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 8),
-                  Text('Default voice: ${voice.name} (${voice.languageLabel})'),
-                  const SizedBox(height: 10),
-                  Text('Speed: ${s.ttsRate.toStringAsFixed(2)}×'),
-                  Slider(
-                    value: s.ttsRate,
-                    min: 0.75,
-                    max: 2.0,
-                    divisions: 5,
-                    onChanged: (v) =>
-                        controller.updateSettings(s.copyWith(ttsRate: v)),
-                  ),
-                  Text('Paragraph pause: ${s.ttsParagraphPauseMs} ms'),
-                  Slider(
-                    value: s.ttsParagraphPauseMs.toDouble(),
-                    min: 0,
-                    max: 1500,
-                    divisions: 6,
-                    onChanged: (v) => controller.updateSettings(
-                      s.copyWith(ttsParagraphPauseMs: v.round()),
-                    ),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Highlight spoken word'),
-                    value: s.ttsHighlightWord,
-                    onChanged: (v) => controller
-                        .updateSettings(s.copyWith(ttsHighlightWord: v)),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Same voice for every character'),
-                    value: s.ttsSameVoiceForAll,
-                    onChanged: (v) => controller
-                        .updateSettings(s.copyWith(ttsSameVoiceForAll: v)),
-                  ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => ListeningScreen(controller: controller),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.headphones),
-                      label: const Text('Open player'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
   void _showAmbienceSheet(BuildContext context) {
     showModalBottomSheet(
       context: context,
@@ -367,201 +203,6 @@ class SettingsScreen extends StatelessWidget {
             ),
           );
         },
-      ),
-    );
-  }
-
-  void _showDownloadSettingsSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      builder: (ctx) => ListenableBuilder(
-        listenable: controller,
-        builder: (ctx, _) {
-          final s = controller.settings;
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Download settings',
-                    style: TextStyle(fontFamily: 'serif', fontSize: 22, fontWeight: FontWeight.w600),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Wi-Fi only downloads'),
-                    subtitle: const Text('Avoid cellular data usage for chapters'),
-                    value: s.wifiOnlyDownloads,
-                    onChanged: (v) => controller
-                        .updateSettings(s.copyWith(wifiOnlyDownloads: v)),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Auto-download chapters ahead'),
-                    subtitle: const Text('Keep upcoming chapters ready offline'),
-                    value: s.autoDownloadAhead,
-                    onChanged: (v) => controller
-                        .updateSettings(s.copyWith(autoDownloadAhead: v)),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  void _showStorageSheet(BuildContext context) {
-    final totalChapters =
-        controller.activeNovels.fold<int>(0, (s, n) => s + n.chapters.length);
-    final totalWords =
-        controller.activeNovels.fold<int>(0, (s, n) => s + n.totalWords);
-    final approxKb = (totalWords * 6 / 1024).ceil();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Local storage'),
-        content: Text(
-          '${controller.activeNovels.length} titles · $totalChapters downloaded chapters\n'
-          'Approx. text footprint: $approxKb KB\n\n'
-          'Chapters stay on your device permanently until you remove them (no 100 MB eviction cap).',
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Done'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showTabBarSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      builder: (ctx) => ListenableBuilder(
-        listenable: controller,
-        builder: (ctx, _) {
-          final s = controller.settings;
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Tab bar',
-                    style: TextStyle(fontFamily: 'serif', fontSize: 22, fontWeight: FontWeight.w600),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Floating pill dock'),
-                    value: s.floatingTabBar,
-                    onChanged: (v) => controller
-                        .updateSettings(s.copyWith(floatingTabBar: v)),
-                  ),
-                  const Text('Visible tabs (pick 4 to 6)', style: TextStyle(fontSize: 13)),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      for (final tab in AppTabId.values)
-                        FilterChip(
-                          label: Text(tab.label),
-                          selected: s.visibleTabs.contains(tab),
-                          onSelected: (selected) {
-                            final next = List<AppTabId>.from(s.visibleTabs);
-                            if (selected) {
-                              if (!next.contains(tab) && next.length < 6) {
-                                next.add(tab);
-                              }
-                            } else if (next.length > 4 &&
-                                tab != AppTabId.settings &&
-                                tab != AppTabId.library) {
-                              next.remove(tab);
-                            }
-                            controller.updateSettings(s.copyWith(visibleTabs: next));
-                          },
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  void _showHistorySheet(BuildContext context) {
-    final all = controller.allNovels
-        .where((n) => n.lastReadAt != null || n.isRemoved)
-        .toList();
-    showModalBottomSheet(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Reading history',
-                style: TextStyle(fontFamily: 'serif', fontSize: 22, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 8),
-              if (all.isEmpty)
-                const Text('No reading history yet.')
-              else
-                Flexible(
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: all.length,
-                    itemBuilder: (_, i) {
-                      final n = all[i];
-                      return ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(n.displayTitle),
-                        subtitle: Text(
-                          'Ch. ${n.lastChapterIndex + 1}/${n.chapters.length}'
-                          '${n.isRemoved ? " · Removed" : ""}',
-                        ),
-                        trailing: n.isRemoved
-                            ? TextButton(
-                                onPressed: () {
-                                  controller.restoreNovel(n.id);
-                                  Navigator.pop(ctx);
-                                },
-                                child: const Text('Restore'),
-                              )
-                            : const Icon(Icons.chevron_right),
-                        onTap: n.isRemoved
-                            ? null
-                            : () {
-                                Navigator.pop(ctx);
-                                Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => ReaderScreen(
-                                      controller: controller,
-                                      novelId: n.id,
-                                    ),
-                                  ),
-                                );
-                              },
-                      );
-                    },
-                  ),
-                ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -654,80 +295,6 @@ class SettingsScreen extends StatelessWidget {
                 }
               },
               child: const Text('Restore'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showTranslationSettings(BuildContext context) {
-    final s = controller.settings;
-    final endpointCtrl = TextEditingController(text: s.translationApiEndpoint);
-    final modelCtrl = TextEditingController(text: s.translationModel);
-    final keyCtrl = TextEditingController(text: s.translationApiKey);
-    final langCtrl = TextEditingController(text: s.targetLanguage);
-    var provider = s.translationProvider;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('AI features & translation'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<TranslationProviderKind>(
-                  initialValue: provider,
-                  decoration: const InputDecoration(labelText: 'Provider'),
-                  items: TranslationProviderKind.values
-                      .map((p) => DropdownMenuItem(value: p, child: Text(p.label)))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) setDialogState(() => provider = v);
-                  },
-                ),
-                TextField(
-                  controller: langCtrl,
-                  decoration: const InputDecoration(labelText: 'Target language'),
-                ),
-                TextField(
-                  controller: modelCtrl,
-                  decoration: const InputDecoration(labelText: 'Model (optional)'),
-                ),
-                TextField(
-                  controller: endpointCtrl,
-                  decoration: const InputDecoration(labelText: 'Custom endpoint (optional)'),
-                ),
-                TextField(
-                  controller: keyCtrl,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'API key (kept out of backups)',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () {
-                controller.updateSettings(
-                  controller.settings.copyWith(
-                    translationProvider: provider,
-                    targetLanguage: langCtrl.text.trim().isEmpty
-                        ? 'English'
-                        : langCtrl.text.trim(),
-                    translationModel: modelCtrl.text.trim(),
-                    translationApiEndpoint: endpointCtrl.text.trim(),
-                    translationApiKey: keyCtrl.text.trim(),
-                  ),
-                );
-                Navigator.pop(ctx);
-              },
-              child: const Text('Save'),
             ),
           ],
         ),
@@ -982,7 +549,11 @@ class SettingsScreen extends StatelessWidget {
               title: 'Listening settings',
               subtitle: '${VoiceCatalog.byId(s.selectedVoiceId).name} · ${s.ttsRate.toStringAsFixed(2)}×',
               palette: palette,
-              onTap: () => _showListeningSettingsSheet(context),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ListeningSettingsScreen(controller: controller),
+                ),
+              ),
             ),
             _row(
               icon: Icons.graphic_eq_rounded,
@@ -996,7 +567,11 @@ class SettingsScreen extends StatelessWidget {
               title: 'AI features',
               subtitle: 'Translate and summarize chapters',
               palette: palette,
-              onTap: () => _showTranslationSettings(context),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => AiFeaturesScreen(controller: controller),
+                ),
+              ),
             ),
             _row(
               icon: Icons.menu_book_outlined,
@@ -1032,14 +607,22 @@ class SettingsScreen extends StatelessWidget {
               title: 'Download settings',
               subtitle: 'Wi-Fi, automatic downloads, imported books',
               palette: palette,
-              onTap: () => _showDownloadSettingsSheet(context),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => DownloadSettingsScreen(controller: controller),
+                ),
+              ),
             ),
             _row(
               icon: Icons.cloud_done_outlined,
               title: 'Downloads',
               subtitle: '${controller.activeNovels.fold<int>(0, (s, n) => s + n.chapters.length)} offline chapters saved',
               palette: palette,
-              onTap: () => _showStorageSheet(context),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => StorageScreen(controller: controller),
+                ),
+              ),
             ),
             _row(
               icon: Icons.sync_rounded,
@@ -1058,7 +641,11 @@ class SettingsScreen extends StatelessWidget {
               title: 'Storage',
               subtitle: 'Local footprint & eviction policy',
               palette: palette,
-              onTap: () => _showStorageSheet(context),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => StorageScreen(controller: controller),
+                ),
+              ),
             ),
             _row(
               icon: Icons.folder_outlined,
@@ -1079,7 +666,11 @@ class SettingsScreen extends StatelessWidget {
               title: 'Reading history',
               subtitle: 'Find and add back removed novels',
               palette: palette,
-              onTap: () => _showHistorySheet(context),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => HistoryScreen(controller: controller),
+                ),
+              ),
             ),
             const SizedBox(height: 18),
             _sectionHeader('APP', palette),
@@ -1088,7 +679,11 @@ class SettingsScreen extends StatelessWidget {
               title: 'Appearance',
               subtitle: s.themePreset.label,
               palette: palette,
-              onTap: () => _showAppearanceSheet(context),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => AppearanceScreen(controller: controller),
+                ),
+              ),
             ),
             _row(
               icon: Icons.translate_rounded,
@@ -1106,15 +701,21 @@ class SettingsScreen extends StatelessWidget {
               title: 'Tab bar',
               subtitle: middleTabs.isEmpty ? 'Customize tabs' : middleTabs,
               palette: palette,
-              onTap: () => _showTabBarSheet(context),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => TabBarSettingsScreen(controller: controller),
+                ),
+              ),
             ),
             _row(
               icon: Icons.notifications_none_rounded,
               title: 'Notifications',
-              subtitle: s.notificationsEnabled ? 'Chapter alerts enabled' : 'Muted',
+              subtitle: s.notificationsEnabled ? 'Chapter & reading alerts' : 'Muted',
               palette: palette,
-              onTap: () => controller.updateSettings(
-                s.copyWith(notificationsEnabled: !s.notificationsEnabled),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => NotificationsSettingsScreen(controller: controller),
+                ),
               ),
             ),
             // Resume where I left off switch row matching Screenshot 8

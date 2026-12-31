@@ -82,7 +82,13 @@ class ReaderSettings {
     this.speedReadWpm = 300,
     this.ttsRate = 1.0,
     this.ttsParagraphPauseMs = 350,
+    this.ttsAutoAdvance = true,
+    this.ttsPlayAlongsideOtherAudio = false,
+    this.ttsOpenPlayerOnListen = false,
+    this.ttsTapToJump = false,
+    this.ttsDimOtherParagraphs = false,
     this.ttsHighlightWord = true,
+    this.ttsReadChapterTitles = true,
     this.ttsSameVoiceForAll = false,
     this.selectedVoiceId = 'en-heart-neural',
     this.ambientRain = 0.0,
@@ -95,9 +101,12 @@ class ReaderSettings {
     this.translationApiEndpoint = '',
     this.translationModel = '',
     this.translationApiKey = '',
+    this.aiReasoningEffort = 'default',
     this.targetLanguage = 'English',
     this.dailyGoalMinutes = 20,
     this.floatingTabBar = true,
+    this.swipeBetweenTabs = true,
+    this.pullDownToSearch = true,
     this.visibleTabs = const [
       AppTabId.library,
       AppTabId.discover,
@@ -106,11 +115,23 @@ class ReaderSettings {
     ],
     this.startupCategoryId,
     this.appLanguage = 'System default',
+    this.appIconVariant = 'Classic Amber',
+    this.amoledBlack = false,
+    this.einkHighContrast = false,
+    this.visualEffectsLevel = 'automatic',
+    this.seasonalDecorations = false,
     this.readerDisplayName = 'Local Reader',
     this.resumeOnLaunch = true,
     this.wifiOnlyDownloads = true,
+    this.downloadAheadChapters = 0,
+    this.removeReadChaptersKeep = 0,
+    this.autoDownloadNewChapters = false,
+    this.openBookAfterImport = true,
     this.autoDownloadAhead = false,
     this.notificationsEnabled = true,
+    this.notifyDownloadComplete = true,
+    this.notifyReadingReminders = false,
+    this.notifyNewChapters = true,
   });
 
   final ReaderThemePreset themePreset;
@@ -136,7 +157,13 @@ class ReaderSettings {
   final int speedReadWpm;
   final double ttsRate;
   final int ttsParagraphPauseMs;
+  final bool ttsAutoAdvance;
+  final bool ttsPlayAlongsideOtherAudio;
+  final bool ttsOpenPlayerOnListen;
+  final bool ttsTapToJump;
+  final bool ttsDimOtherParagraphs;
   final bool ttsHighlightWord;
+  final bool ttsReadChapterTitles;
   final bool ttsSameVoiceForAll;
   final String selectedVoiceId;
   final double ambientRain;
@@ -149,17 +176,32 @@ class ReaderSettings {
   final String translationApiEndpoint;
   final String translationModel;
   final String translationApiKey;
+  final String aiReasoningEffort;
   final String targetLanguage;
   final int dailyGoalMinutes;
   final bool floatingTabBar;
+  final bool swipeBetweenTabs;
+  final bool pullDownToSearch;
   final List<AppTabId> visibleTabs;
   final String? startupCategoryId;
   final String appLanguage;
+  final String appIconVariant;
+  final bool amoledBlack;
+  final bool einkHighContrast;
+  final String visualEffectsLevel;
+  final bool seasonalDecorations;
   final String readerDisplayName;
   final bool resumeOnLaunch;
   final bool wifiOnlyDownloads;
+  final int downloadAheadChapters;
+  final int removeReadChaptersKeep;
+  final bool autoDownloadNewChapters;
+  final bool openBookAfterImport;
   final bool autoDownloadAhead;
   final bool notificationsEnabled;
+  final bool notifyDownloadComplete;
+  final bool notifyReadingReminders;
+  final bool notifyNewChapters;
 
   ReaderSettings copyWith({
     ReaderThemePreset? themePreset,
@@ -186,6 +228,12 @@ class ReaderSettings {
     double? ttsRate,
     int? ttsParagraphPauseMs,
     bool? ttsHighlightWord,
+    bool? ttsAutoAdvance,
+    bool? ttsPlayAlongsideOtherAudio,
+    bool? ttsOpenPlayerOnListen,
+    bool? ttsTapToJump,
+    bool? ttsDimOtherParagraphs,
+    bool? ttsReadChapterTitles,
     bool? ttsSameVoiceForAll,
     String? selectedVoiceId,
     double? ambientRain,
@@ -198,18 +246,33 @@ class ReaderSettings {
     String? translationApiEndpoint,
     String? translationModel,
     String? translationApiKey,
+    String? aiReasoningEffort,
     String? targetLanguage,
     int? dailyGoalMinutes,
     bool? floatingTabBar,
+    bool? swipeBetweenTabs,
+    bool? pullDownToSearch,
     List<AppTabId>? visibleTabs,
     String? startupCategoryId,
     bool clearStartupCategory = false,
     String? appLanguage,
+    String? appIconVariant,
+    bool? amoledBlack,
+    bool? einkHighContrast,
+    String? visualEffectsLevel,
+    bool? seasonalDecorations,
     String? readerDisplayName,
     bool? resumeOnLaunch,
     bool? wifiOnlyDownloads,
+    int? downloadAheadChapters,
+    int? removeReadChaptersKeep,
+    bool? autoDownloadNewChapters,
+    bool? openBookAfterImport,
     bool? autoDownloadAhead,
     bool? notificationsEnabled,
+    bool? notifyDownloadComplete,
+    bool? notifyReadingReminders,
+    bool? notifyNewChapters,
   }) {
     final nextTabs = visibleTabs ?? this.visibleTabs;
     final clampedTabs = nextTabs.length < 4
@@ -246,7 +309,16 @@ class ReaderSettings {
       ttsRate: (ttsRate ?? this.ttsRate).clamp(0.75, 2.0),
       ttsParagraphPauseMs:
           (ttsParagraphPauseMs ?? this.ttsParagraphPauseMs).clamp(0, 1500),
+      ttsAutoAdvance: ttsAutoAdvance ?? this.ttsAutoAdvance,
+      ttsPlayAlongsideOtherAudio:
+          ttsPlayAlongsideOtherAudio ?? this.ttsPlayAlongsideOtherAudio,
+      ttsOpenPlayerOnListen:
+          ttsOpenPlayerOnListen ?? this.ttsOpenPlayerOnListen,
+      ttsTapToJump: ttsTapToJump ?? this.ttsTapToJump,
+      ttsDimOtherParagraphs:
+          ttsDimOtherParagraphs ?? this.ttsDimOtherParagraphs,
       ttsHighlightWord: ttsHighlightWord ?? this.ttsHighlightWord,
+      ttsReadChapterTitles: ttsReadChapterTitles ?? this.ttsReadChapterTitles,
       ttsSameVoiceForAll: ttsSameVoiceForAll ?? this.ttsSameVoiceForAll,
       selectedVoiceId: selectedVoiceId ?? this.selectedVoiceId,
       ambientRain: (ambientRain ?? this.ambientRain).clamp(0.0, 1.0),
@@ -260,19 +332,39 @@ class ReaderSettings {
           translationApiEndpoint ?? this.translationApiEndpoint,
       translationModel: translationModel ?? this.translationModel,
       translationApiKey: translationApiKey ?? this.translationApiKey,
+      aiReasoningEffort: aiReasoningEffort ?? this.aiReasoningEffort,
       targetLanguage: targetLanguage ?? this.targetLanguage,
       dailyGoalMinutes: (dailyGoalMinutes ?? this.dailyGoalMinutes).clamp(5, 360),
       floatingTabBar: floatingTabBar ?? this.floatingTabBar,
+      swipeBetweenTabs: swipeBetweenTabs ?? this.swipeBetweenTabs,
+      pullDownToSearch: pullDownToSearch ?? this.pullDownToSearch,
       visibleTabs: clampedTabs,
       startupCategoryId: clearStartupCategory
           ? null
           : (startupCategoryId ?? this.startupCategoryId),
       appLanguage: appLanguage ?? this.appLanguage,
+      appIconVariant: appIconVariant ?? this.appIconVariant,
+      amoledBlack: amoledBlack ?? this.amoledBlack,
+      einkHighContrast: einkHighContrast ?? this.einkHighContrast,
+      visualEffectsLevel: visualEffectsLevel ?? this.visualEffectsLevel,
+      seasonalDecorations: seasonalDecorations ?? this.seasonalDecorations,
       readerDisplayName: readerDisplayName ?? this.readerDisplayName,
       resumeOnLaunch: resumeOnLaunch ?? this.resumeOnLaunch,
       wifiOnlyDownloads: wifiOnlyDownloads ?? this.wifiOnlyDownloads,
+      downloadAheadChapters:
+          (downloadAheadChapters ?? this.downloadAheadChapters).clamp(0, 30),
+      removeReadChaptersKeep:
+          (removeReadChaptersKeep ?? this.removeReadChaptersKeep).clamp(0, 20),
+      autoDownloadNewChapters:
+          autoDownloadNewChapters ?? this.autoDownloadNewChapters,
+      openBookAfterImport: openBookAfterImport ?? this.openBookAfterImport,
       autoDownloadAhead: autoDownloadAhead ?? this.autoDownloadAhead,
       notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
+      notifyDownloadComplete:
+          notifyDownloadComplete ?? this.notifyDownloadComplete,
+      notifyReadingReminders:
+          notifyReadingReminders ?? this.notifyReadingReminders,
+      notifyNewChapters: notifyNewChapters ?? this.notifyNewChapters,
     );
   }
 
@@ -300,7 +392,13 @@ class ReaderSettings {
         'speedReadWpm': speedReadWpm,
         'ttsRate': ttsRate,
         'ttsParagraphPauseMs': ttsParagraphPauseMs,
+        'ttsAutoAdvance': ttsAutoAdvance,
+        'ttsPlayAlongsideOtherAudio': ttsPlayAlongsideOtherAudio,
+        'ttsOpenPlayerOnListen': ttsOpenPlayerOnListen,
+        'ttsTapToJump': ttsTapToJump,
+        'ttsDimOtherParagraphs': ttsDimOtherParagraphs,
         'ttsHighlightWord': ttsHighlightWord,
+        'ttsReadChapterTitles': ttsReadChapterTitles,
         'ttsSameVoiceForAll': ttsSameVoiceForAll,
         'selectedVoiceId': selectedVoiceId,
         'ambientRain': ambientRain,
@@ -312,18 +410,33 @@ class ReaderSettings {
         'translationProvider': translationProvider.name,
         'translationApiEndpoint': translationApiEndpoint,
         'translationModel': translationModel,
+        'aiReasoningEffort': aiReasoningEffort,
         // Deliberately exclude API key from JSON backup by default for safety.
         'targetLanguage': targetLanguage,
         'dailyGoalMinutes': dailyGoalMinutes,
         'floatingTabBar': floatingTabBar,
+        'swipeBetweenTabs': swipeBetweenTabs,
+        'pullDownToSearch': pullDownToSearch,
         'visibleTabs': visibleTabs.map((t) => t.name).toList(),
         'startupCategoryId': startupCategoryId,
         'appLanguage': appLanguage,
+        'appIconVariant': appIconVariant,
+        'amoledBlack': amoledBlack,
+        'einkHighContrast': einkHighContrast,
+        'visualEffectsLevel': visualEffectsLevel,
+        'seasonalDecorations': seasonalDecorations,
         'readerDisplayName': readerDisplayName,
         'resumeOnLaunch': resumeOnLaunch,
         'wifiOnlyDownloads': wifiOnlyDownloads,
+        'downloadAheadChapters': downloadAheadChapters,
+        'removeReadChaptersKeep': removeReadChaptersKeep,
+        'autoDownloadNewChapters': autoDownloadNewChapters,
+        'openBookAfterImport': openBookAfterImport,
         'autoDownloadAhead': autoDownloadAhead,
         'notificationsEnabled': notificationsEnabled,
+        'notifyDownloadComplete': notifyDownloadComplete,
+        'notifyReadingReminders': notifyReadingReminders,
+        'notifyNewChapters': notifyNewChapters,
       };
 
   factory ReaderSettings.fromJson(Map<String, dynamic> json) {
@@ -381,7 +494,14 @@ class ReaderSettings {
       ttsRate: ((json['ttsRate'] as num?)?.toDouble() ?? 1.0).clamp(0.75, 2.0),
       ttsParagraphPauseMs:
           ((json['ttsParagraphPauseMs'] as num?)?.toInt() ?? 350).clamp(0, 1500),
+      ttsAutoAdvance: json['ttsAutoAdvance'] as bool? ?? true,
+      ttsPlayAlongsideOtherAudio:
+          json['ttsPlayAlongsideOtherAudio'] as bool? ?? false,
+      ttsOpenPlayerOnListen: json['ttsOpenPlayerOnListen'] as bool? ?? false,
+      ttsTapToJump: json['ttsTapToJump'] as bool? ?? false,
+      ttsDimOtherParagraphs: json['ttsDimOtherParagraphs'] as bool? ?? false,
       ttsHighlightWord: json['ttsHighlightWord'] as bool? ?? true,
+      ttsReadChapterTitles: json['ttsReadChapterTitles'] as bool? ?? true,
       ttsSameVoiceForAll: json['ttsSameVoiceForAll'] as bool? ?? false,
       selectedVoiceId: json['selectedVoiceId'] as String? ?? 'en-heart-neural',
       ambientRain:
@@ -399,10 +519,13 @@ class ReaderSettings {
       ),
       translationApiEndpoint: json['translationApiEndpoint'] as String? ?? '',
       translationModel: json['translationModel'] as String? ?? '',
+      aiReasoningEffort: json['aiReasoningEffort'] as String? ?? 'default',
       targetLanguage: json['targetLanguage'] as String? ?? 'English',
       dailyGoalMinutes:
           ((json['dailyGoalMinutes'] as num?)?.toInt() ?? 20).clamp(5, 360),
       floatingTabBar: json['floatingTabBar'] as bool? ?? true,
+      swipeBetweenTabs: json['swipeBetweenTabs'] as bool? ?? true,
+      pullDownToSearch: json['pullDownToSearch'] as bool? ?? true,
       visibleTabs: tabsRaw.length >= 4 && tabsRaw.length <= 6
           ? tabsRaw
           : const [
@@ -413,11 +536,26 @@ class ReaderSettings {
             ],
       startupCategoryId: json['startupCategoryId'] as String?,
       appLanguage: json['appLanguage'] as String? ?? 'System default',
+      appIconVariant: json['appIconVariant'] as String? ?? 'Classic Amber',
+      amoledBlack: json['amoledBlack'] as bool? ?? false,
+      einkHighContrast: json['einkHighContrast'] as bool? ?? false,
+      visualEffectsLevel: json['visualEffectsLevel'] as String? ?? 'automatic',
+      seasonalDecorations: json['seasonalDecorations'] as bool? ?? false,
       readerDisplayName: json['readerDisplayName'] as String? ?? 'Local Reader',
       resumeOnLaunch: json['resumeOnLaunch'] as bool? ?? true,
       wifiOnlyDownloads: json['wifiOnlyDownloads'] as bool? ?? true,
+      downloadAheadChapters:
+          ((json['downloadAheadChapters'] as num?)?.toInt() ?? 0).clamp(0, 30),
+      removeReadChaptersKeep:
+          ((json['removeReadChaptersKeep'] as num?)?.toInt() ?? 0).clamp(0, 20),
+      autoDownloadNewChapters:
+          json['autoDownloadNewChapters'] as bool? ?? false,
+      openBookAfterImport: json['openBookAfterImport'] as bool? ?? true,
       autoDownloadAhead: json['autoDownloadAhead'] as bool? ?? false,
       notificationsEnabled: json['notificationsEnabled'] as bool? ?? true,
+      notifyDownloadComplete: json['notifyDownloadComplete'] as bool? ?? true,
+      notifyReadingReminders: json['notifyReadingReminders'] as bool? ?? false,
+      notifyNewChapters: json['notifyNewChapters'] as bool? ?? true,
     );
   }
 }
