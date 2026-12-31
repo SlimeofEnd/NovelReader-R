@@ -80,7 +80,7 @@ void main() {
     await tester.tap(find.text('Add to Library').last);
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('Added "The Clockwork Meridian" to Library'),
+      find.textContaining('Added "The Clockwork Meridian" (3 ch) to Library'),
       findsOneWidget,
     );
     await tester.tap(find.byIcon(Icons.close_rounded));

@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:novel_reader_r/models/annotations.dart';
 import 'package:novel_reader_r/models/backup.dart';
 import 'package:novel_reader_r/models/novel.dart';
@@ -13,6 +15,7 @@ import 'package:novel_reader_r/services/dictionary_service.dart';
 import 'package:novel_reader_r/services/epub_parser.dart';
 import 'package:novel_reader_r/services/extension_adapters.dart';
 import 'package:novel_reader_r/services/gamification_service.dart';
+import 'package:novel_reader_r/services/html_utils.dart';
 import 'package:novel_reader_r/services/recap_service.dart';
 import 'package:novel_reader_r/services/sample_data.dart';
 import 'package:novel_reader_r/services/storage_service.dart';
@@ -586,6 +589,182 @@ No stars broke through.
         ),
       );
       expect(c.activeNovels.length, beforeCount + 1);
+      c.dispose();
+    });
+
+    test('Phase 14 HtmlUtils entities, Royal Road/AO3/Generic TOC, anti-bot detection, and lazy chapter fetch', () async {
+      expect(
+        HtmlUtils.decodeEntities('Tom &amp; Jerry&#8217;s &#x201C;Tea&#x201D; &hellip;'),
+        'Tom & Jerry\u2019s \u201CTea\u201D …',
+      );
+      expect(
+        HtmlUtils.looksLikeChallengePage(
+          403,
+          '<html><title>Just a moment...</title><body>cf-browser-verification</body></html>',
+        ),
+        isTrue,
+      );
+
+      final rrIndexHtml = '''
+      <html>
+        <head>
+          <meta property="og:image" content="https://img.example.org/cover.jpg" />
+          <meta property="og:title" content="Starlight Foundry | Royal Road" />
+        </head>
+        <body>
+          <nav><a href="/login">Sign in</a><a href="/home">Home</a></nav>
+          <h1 class="font-white">Starlight Foundry</h1>
+          <a href="/profile/42">A. Lindqvist</a>
+          <div class="description"><p>A blacksmith repairs broken lighthouses in orbit.</p></div>
+          <a class="fiction-tag" href="/fictions/search?tags=sci_fi">Sci-Fi</a>
+          <a class="fiction-tag" href="/fictions/search?tags=adventure">Adventure</a>
+          <table id="chapters">
+            <tbody>
+              <tr><td><a href="/fiction/100/starlight/chapter/1001/ch-1">Chapter 1: Cold Weld</a></td></tr>
+              <tr><td><a href="/fiction/100/starlight/chapter/1002/ch-2">Chapter 2: Harbor Spark</a></td></tr>
+            </tbody>
+          </table>
+          <footer><p>Site footer noise</p></footer>
+        </body>
+      </html>''';
+
+      final rrChapterHtml = '''
+      <html><body>
+        <nav><p>Ignore nav text</p></nav>
+        <div class="chapter-inner">
+          <p>Sparks danced across the docking ring.</p>
+          <p>&ldquo;Hold the tether,&rdquo; Mara called&#8212;calm as glass.</p>
+        </div>
+        <footer><p>Previous Chapter</p></footer>
+      </body></html>''';
+
+      final ao3Html = '''
+      <html><body>
+        <h2 class="title heading">Paper Lanterns</h2>
+        <a rel="author" href="/users/kai">Kai</a>
+        <div class="summary"><blockquote class="userstuff"><p>Quiet letters across seasons.</p></blockquote></div>
+        <a class="tag" href="/tags/mystery">Mystery</a>
+        <select id="selected_id">
+          <option value="11">1. Rain on Cedar</option>
+          <option value="12">2. Late Postmark</option>
+        </select>
+      </body></html>''';
+
+      final genericReversedHtml = '''
+      <html>
+        <head>
+          <meta property="og:title" content="Glass Meridian" />
+          <meta name="author" content="N. Okafor" />
+          <meta property="og:image" content="/assets/cover.png" />
+          <meta property="og:description" content="Cartographers mapping shifting islands at dawn." />
+        </head>
+        <body>
+          <nav><a href="/login">Login</a><a href="/about">About</a></nav>
+          <div class="chapter-list">
+            <a href="/novel/glass/chapter-3">Chapter 3: Salt Bell</a>
+            <a href="/novel/glass/chapter-2">Chapter 2: Reef Line</a>
+            <a href="/novel/glass/chapter-1">Chapter 1: Brass Map</a>
+          </div>
+        </body>
+      </html>''';
+
+      var rrChaptersServed = 2;
+      final mockClient = MockClient((req) async {
+        final u = req.url.toString();
+        if (u.contains('royalroad.com/fiction/100/starlight/chapter/1001')) {
+          return http.Response(
+            rrChapterHtml,
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
+        }
+        if (u.contains('royalroad.com/fiction/100')) {
+          final extraRow = rrChaptersServed >= 3
+              ? '<tr><td><a href="/fiction/100/starlight/chapter/1003/ch-3">Chapter 3: Solar Tide</a></td></tr>'
+              : '';
+          return http.Response(
+            rrIndexHtml.replaceFirst('</tbody>', '$extraRow</tbody>'),
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
+        }
+        if (u.contains('archiveofourown.org/works/55')) {
+          return http.Response(
+            ao3Html,
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
+        }
+        if (u.contains('example-novel.org/glass')) {
+          return http.Response(
+            genericReversedHtml,
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
+        }
+        if (u.contains('blocked.example.org')) {
+          return http.Response(
+            '<html><title>Just a moment...</title><body>Checking your browser before accessing</body></html>',
+            403,
+            headers: {'content-type': 'text/html'},
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final importer = WebNovelImporter(client: mockClient);
+
+      // Royal Road metadata + TOC + on-demand chapter fetch + real update refresh.
+      final c = AppController(
+        storage: StorageService(backend: InMemoryStorageBackend()),
+        webImporter: importer,
+      );
+      await c.init();
+      final rrRes = await c.importWebNovelUrl('https://www.royalroad.com/fiction/100/starlight');
+      expect(rrRes.novel.title, 'Starlight Foundry');
+      expect(rrRes.novel.author, 'A. Lindqvist');
+      expect(rrRes.novel.coverUrl, 'https://img.example.org/cover.jpg');
+      expect(rrRes.novel.tags, contains('Sci-Fi'));
+      expect(rrRes.novel.chapters.length, 2);
+      expect(rrRes.novel.chapters.first.isDownloaded, isFalse);
+
+      final fetchedCh = await c.fetchChapterIfNeeded(rrRes.novel.id, 0);
+      expect(fetchedCh.isDownloaded, isTrue);
+      expect(fetchedCh.paragraphs.length, 2);
+      expect(fetchedCh.paragraphs[1], '“Hold the tether,” Mara called—calm as glass.');
+
+      // Mark completed, then refresh real source with a 3rd chapter.
+      c.updateNovel(c.novelById(rrRes.novel.id)!.copyWith(status: ReadingStatus.completed));
+      rrChaptersServed = 3;
+      final refresh = await c.refreshNovelFromSource(rrRes.novel.id);
+      expect(refresh.added, 1);
+      expect(c.novelById(rrRes.novel.id)!.chapters.length, 3);
+      expect(c.novelById(rrRes.novel.id)!.status, ReadingStatus.completed);
+
+      // AO3 work dropdown TOC.
+      final ao3Res = await importer.importFromUrl('https://archiveofourown.org/works/55');
+      expect(ao3Res.novel.title, 'Paper Lanterns');
+      expect(ao3Res.novel.author, 'Kai');
+      expect(ao3Res.novel.chapters.length, 2);
+      expect(
+        ao3Res.novel.chapters.first.sourceUrl,
+        'https://archiveofourown.org/works/55/chapters/11',
+      );
+
+      // Generic TOC auto-sorts newest-first → Ch 1..3 and resolves relative coverUrl.
+      final genRes = await importer.importFromUrl('https://example-novel.org/glass');
+      expect(genRes.novel.title, 'Glass Meridian');
+      expect(genRes.novel.author, 'N. Okafor');
+      expect(genRes.novel.coverUrl, 'https://example-novel.org/assets/cover.png');
+      expect(genRes.novel.chapters.length, 3);
+      expect(genRes.novel.chapters.first.title, 'Chapter 1: Brass Map');
+      expect(genRes.novel.chapters.last.title, 'Chapter 3: Salt Bell');
+
+      // Anti-bot challenge page fails cleanly without importing junk.
+      expect(
+        () => importer.importFromUrl('https://blocked.example.org/story'),
+        throwsA(isA<ImportException>()),
+      );
       c.dispose();
     });
   });

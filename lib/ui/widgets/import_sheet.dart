@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -192,7 +194,7 @@ class _AddImportCardDialogState extends State<_AddImportCardDialog> {
         );
         _maybeOpen(imported.id);
       } else {
-        final text = String.fromCharCodes(bytes);
+        final text = utf8.decode(bytes, allowMalformed: true);
         final imported = widget.controller.importTxtContent(
           text,
           title: name.replaceAll(RegExp(r'\.txt$', caseSensitive: false), ''),

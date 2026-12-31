@@ -138,3 +138,25 @@ After inspecting 10 more reference screenshots showing the `Discover` source dir
   - Adjusted `BookCover` padding and title font size for `96–110px` covers so `"Clockwork"` stays on one line (`book_cover.dart`).
   - Added unfocused URL ellipsis rendering and `6px` spacing before the shield icon (`in_app_browser_screen.dart`).
   - Floated browser snackbars (`margin.bottom: 84`) cleanly above the bottom `<`/`>` and `Add to Library` bar (`in_app_browser_screen.dart`).
+
+---
+
+## Phase 14 — Real Entry/TOC Extraction, On-Demand Chapter Fetching & Add Custom Source Sheet (2026-12-31)
+
+User reported that the app was unable to fetch novel entries and chapters properly and attached 6 reference screenshots showing live entry metadata/TOC, `OTHER SOURCES`, the novel detail `...` menu, `Add Novel` chapter detection, and `Add Custom Source`.
+
+1. **Root causes fixed:**
+   - Bare `http.get` calls lacked `User-Agent`/`Accept-Language` headers and charset-aware decoding; `<nav>`/`<footer>` noise polluted paragraphs; `RoyalRoadAdapter` was an empty subclass; `GenericHtmlSourceAdapter` dumped pages into 1 chapter with no metadata/cover/TOC.
+   - `InAppBrowserScreen` didn't reuse site adapters and had a stubbed `Go` handler that closed the sheet instead of fetching live entry previews.
+   - `ReaderScreen` never fetched undownloaded chapter URLs, `checkUpdatesForNovel` simulated a fake `"New Dispatch"` chapter, `BookCover` never rendered `novel.coverUrl`, and `.txt` imports used `String.fromCharCodes(bytes)` instead of UTF-8 decoding.
+2. **Shared HTML & adapter engine ([html_utils.dart](../lib/services/html_utils.dart) + [web_novel_importer.dart](../lib/services/web_novel_importer.dart)):**
+   - Added `HtmlUtils` (browser-like headers for public HTML, charset-aware decoding, named/decimal/hex entity decoding with typographic curly quotes, layout-chrome stripping, OpenGraph/JSON-LD extraction, balanced element extractor, anti-bot challenge detection — never bypasses logins, paywalls, or anti-bot gates).
+   - Implemented real public-HTML adapters for **Royal Road**, **Archive of Our Own (AO3)**, **Scribble Hub**, **Syosetu**, **Kakuyomu**, and smart chronological **GenericHtmlSourceAdapter** (auto-reversing newest-first TOCs).
+3. **On-demand chapter fetching, batch downloads & real refresh ([app_controller.dart](../lib/state/app_controller.dart) + [reader_screen.dart](../lib/ui/screens/reader_screen.dart) + [novel_detail_screen.dart](../lib/ui/screens/novel_detail_screen.dart) + [book_cover.dart](../lib/ui/widgets/book_cover.dart)):**
+   - Added `fetchChapterIfNeeded`, `downloadChaptersBatch` (up to 25 pending chapters with polite 120ms spacing), and `refreshNovelFromSource` (preserving Completed status & reading position).
+   - Added loading/retry UI in `ReaderScreen`, download progress bar + `Open source page` / `Mark all read` menu items + `Online · tap to fetch` badges in `NovelDetailScreen`, remote `coverUrl` rendering with cloth fallback in `BookCover`, and UTF-8 `.txt` import decoding in `import_sheet.dart`.
+4. **In-app browser & Discover upgrades ([in_app_browser_screen.dart](../lib/ui/screens/in_app_browser_screen.dart) + [discover_screen.dart](../lib/ui/screens/discover_screen.dart)):**
+   - Wired `InAppBrowserScreen` to `webImporter.parseHtmlEntry(...)`, prioritized chapter/story links over nav links, made `Add Novel` `Go` fetch real entry previews inline, and switched the bottom CTA to `Add to Library` automatically when a multi-chapter TOC is detected.
+   - Upgraded `Add Custom Source` from a plain `AlertDialog` to the `DISCOVER / Add Custom Source` modal bottom sheet matching the reference layout.
+- **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings), `flutter test` (**26/26 passed**, including `MockClient` HTML fixture tests for Royal Road, AO3, generic reversed TOC, anti-bot 403 rejection, lazy chapter fetch, and live update refresh), and `flutter build web --release` (WASM dry-run OK). Headless mobile QA (`412×880`, **0 console errors**, `final_step_38.png`) verified the `Add Custom Source` bottom sheet, `(3 ch)` floating snackbar, and `NovelDetailScreen` `...` menu.
+

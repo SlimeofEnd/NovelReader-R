@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import '../../models/novel.dart';
+import '../../services/html_utils.dart';
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/book_cover.dart';
@@ -77,6 +78,7 @@ class _BrowserPageState {
     required this.title,
     this.isCatalogMode = false,
     this.selectedCatalogItem,
+    this.detectedNovel,
     this.paragraphs = const [],
     this.links = const [],
     this.errorMessage,
@@ -86,6 +88,7 @@ class _BrowserPageState {
   final String title;
   final bool isCatalogMode;
   final _CatalogNovelItem? selectedCatalogItem;
+  final Novel? detectedNovel;
   final List<String> paragraphs;
   final List<_ParsedLink> links;
   final String? errorMessage;
@@ -374,10 +377,26 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
       final resp = await http
           .get(
             uri,
-            headers: const {'Accept': 'text/html,application/xhtml+xml,text/plain'},
+            headers: HtmlUtils.defaultHeaders,
           )
-          .timeout(const Duration(seconds: 8));
+          .timeout(const Duration(seconds: 12));
       if (!mounted) return;
+      final body = HtmlUtils.decodeResponseBody(resp);
+      if (HtmlUtils.looksLikeChallengePage(resp.statusCode, body)) {
+        setState(() {
+          _loading = false;
+          _pushPage(
+            _BrowserPageState(
+              url: normalized,
+              title: uri.host,
+              errorMessage:
+                  '${uri.host} returned a bot-protection / challenge page (HTTP ${resp.statusCode}). '
+                  'NovelReader-R never bypasses anti-bot gates. Try another public source or import an EPUB/TXT copy.',
+            ),
+          );
+        });
+        return;
+      }
       if (resp.statusCode < 200 || resp.statusCode >= 300) {
         setState(() {
           _loading = false;
@@ -393,7 +412,7 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
         return;
       }
 
-      final parsed = _parseHtmlPage(resp.body, uri);
+      final parsed = _parseHtmlPage(body, uri);
       setState(() {
         _loading = false;
         _pushPage(parsed);
@@ -407,7 +426,7 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
             url: normalized,
             title: uri.host,
             errorMessage:
-                'Direct fetch was blocked (common on Web due to CORS or offline mode). You can preview the interactive catalog layout below, copy the URL, or paste a novel link into Add Novel.',
+                'Direct fetch was blocked (common on Web due to CORS or offline mode). Use the Android/Desktop app for direct public HTML fetching, preview the demo catalog below, or paste a novel link into Add Novel.',
           ),
         );
       });
@@ -415,71 +434,54 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
   }
 
   _BrowserPageState _parseHtmlPage(String html, Uri baseUri) {
-    final titleMatch = RegExp(
-      r'<title[^>]*>([\s\S]*?)</title>',
-      caseSensitive: false,
-    ).firstMatch(html);
-    final title = _cleanText(titleMatch?.group(1) ?? baseUri.host);
+    final importRes = widget.controller.webImporter.parseHtmlEntry(html, baseUri);
+    final detected = importRes.novel;
+    final rawLinks = HtmlUtils.extractLinks(html, baseUri);
 
-    final linkMatches = RegExp(
-      r'''<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)</a>''',
+    // Prioritize chapter/story links ahead of general navigation links.
+    final novelLinks = <_ParsedLink>[];
+    final otherLinks = <_ParsedLink>[];
+    final chapterRe = RegExp(
+      r'/(?:chapter|chap|ch|episode|ep|fiction|works|read|story|book)[/\-_]?\d*',
       caseSensitive: false,
-    ).allMatches(html);
-    final seenUrls = <String>{};
-    final links = <_ParsedLink>[];
-    for (final m in linkMatches) {
-      final rawHref = (m.group(1) ?? '').trim();
-      final label = _cleanText(m.group(2) ?? '');
-      if (rawHref.isEmpty ||
-          rawHref.startsWith('javascript:') ||
-          rawHref.startsWith('mailto:') ||
-          label.length < 3) {
-        continue;
-      }
-      final resolved = baseUri.resolve(rawHref).toString();
-      if (seenUrls.add(resolved)) {
-        links.add(_ParsedLink(label: label, url: resolved));
-        if (links.length >= 24) break;
+    );
+    final labelRe = RegExp(
+      r'\b(?:chapter|chap|ch|episode|ep|part|prologue|epilogue)\b',
+      caseSensitive: false,
+    );
+    for (final l in rawLinks) {
+      if (l.label.length < 3) continue;
+      final item = _ParsedLink(label: l.label, url: l.url);
+      if (chapterRe.hasMatch(l.url) || labelRe.hasMatch(l.label)) {
+        novelLinks.add(item);
+      } else {
+        otherLinks.add(item);
       }
     }
+    final links = [...novelLinks, ...otherLinks].take(40).toList();
 
-    final pMatches = RegExp(
-      r'<p\b[^>]*>([\s\S]*?)</p>',
-      caseSensitive: false,
-    ).allMatches(html);
-    final paragraphs = <String>[];
-    for (final m in pMatches) {
-      final txt = _cleanText(m.group(1) ?? '');
-      if (txt.length >= 24) {
-        paragraphs.add(txt);
-        if (paragraphs.length >= 16) break;
-      }
-    }
+    final firstChapterParas =
+        detected.chapters.isNotEmpty ? detected.chapters.first.paragraphs : const <String>[];
+    final paragraphs = firstChapterParas.isNotEmpty
+        ? firstChapterParas.take(18).toList()
+        : HtmlUtils.extractReadableParagraphs(html, minLength: 24).take(16).toList();
 
     return _BrowserPageState(
       url: baseUri.toString(),
-      title: title.isEmpty ? baseUri.host : title,
+      title: detected.displayTitle.isEmpty ? baseUri.host : detected.displayTitle,
+      detectedNovel: detected,
       paragraphs: paragraphs,
       links: links,
     );
   }
 
-  String _cleanText(String raw) => raw
-      .replaceAll(RegExp(r'<[^>]+>'), ' ')
-      .replaceAll('&nbsp;', ' ')
-      .replaceAll('&amp;', '&')
-      .replaceAll('&quot;', '"')
-      .replaceAll('&#39;', "'")
-      .replaceAll('&lt;', '<')
-      .replaceAll('&gt;', '>')
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
-
   void _showAddNovelSheet(ReaderThemePalette palette) {
     final page = _currentPage;
     final sheetUrlCtrl = TextEditingController(text: _currentUrl);
     _CatalogNovelItem? detectedCatalog = page?.selectedCatalogItem;
+    Novel? detectedRemote = page?.detectedNovel;
     bool busy = false;
+    bool fetchingPreview = false;
     String? errMsg;
 
     showModalBottomSheet<void>(
@@ -491,18 +493,30 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
           final darkOnAccent = palette.accent.computeLuminance() > 0.35
               ? const Color(0xFF1A1510)
               : Colors.white;
-          final displayTitle =
-              detectedCatalog?.title ?? (page?.title ?? _resolvedSourceName);
-          final displayAuthor = detectedCatalog?.author ?? _resolvedSourceName;
+          final displayTitle = detectedCatalog?.title ??
+              detectedRemote?.displayTitle ??
+              (page?.title ?? _resolvedSourceName);
+          final displayAuthor = detectedCatalog?.author ??
+              detectedRemote?.sourceName ??
+              _resolvedSourceName;
+          final chapterCount = detectedCatalog?.chapterCount ??
+              detectedRemote?.chapters.length ??
+              0;
           final chapterLabel = detectedCatalog != null
               ? '${detectedCatalog!.chapterCount} chapters'
-              : (page != null && page.paragraphs.isNotEmpty
-                  ? '${page.paragraphs.length} paragraphs detected'
-                  : '1 chapter (web import)');
+              : (detectedRemote != null
+                  ? (chapterCount >= 2
+                      ? '$chapterCount chapters'
+                      : (detectedRemote!.chapters.isNotEmpty &&
+                              detectedRemote!.chapters.first.paragraphs.isNotEmpty
+                          ? '1 chapter (${detectedRemote!.chapters.first.wordCount} words)'
+                          : '1 chapter (web import)'))
+                  : 'Tap Go to inspect chapters');
           final previewNovel = detectedCatalog?.toNovel(
                 sourceName: _resolvedSourceName,
                 url: sheetUrlCtrl.text.trim(),
               ) ??
+              detectedRemote ??
               Novel(
                 id: 'preview',
                 title: displayTitle,
@@ -529,6 +543,9 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
                     url: sheetUrlCtrl.text.trim(),
                   ),
                 );
+              } else if (detectedRemote != null &&
+                  detectedRemote!.sourceUrl == sheetUrlCtrl.text.trim()) {
+                added = widget.controller.addImportedNovel(detectedRemote!);
               } else {
                 final res = await widget.controller
                     .importWebNovelUrl(sheetUrlCtrl.text.trim());
@@ -537,7 +554,7 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
               if (!mounted) return;
               if (ctx.mounted) Navigator.pop(ctx);
               _showBrowserSnackBar(
-                'Added "${added.displayTitle}" to Library.',
+                'Added "${added.displayTitle}" (${added.chapters.length} ch) to Library.',
                 action: SnackBarAction(
                   label: 'Open',
                   onPressed: () => Navigator.of(context).push(
@@ -660,24 +677,58 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
                               borderRadius: BorderRadius.circular(14),
                             ),
                           ),
-                          onPressed: () {
-                            final typed = sheetUrlCtrl.text.trim();
-                            final match = _sampleCatalog.where(
-                              (n) => typed.contains(n.slug),
-                            );
-                            if (match.isNotEmpty) {
-                              setSheetState(
-                                () => detectedCatalog = match.first,
-                              );
-                            } else {
-                              Navigator.pop(ctx);
-                              unawaited(_navigate(typed));
-                            }
-                          },
-                          child: const Text(
-                            'Go',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
+                          onPressed: fetchingPreview
+                              ? null
+                              : () async {
+                                  final typed = sheetUrlCtrl.text.trim();
+                                  if (typed.isEmpty) return;
+                                  final match = _sampleCatalog.where(
+                                    (n) => typed.contains(n.slug),
+                                  );
+                                  if (match.isNotEmpty) {
+                                    setSheetState(() {
+                                      detectedCatalog = match.first;
+                                      detectedRemote = null;
+                                      errMsg = null;
+                                    });
+                                    return;
+                                  }
+                                  setSheetState(() {
+                                    fetchingPreview = true;
+                                    errMsg = null;
+                                  });
+                                  try {
+                                    final res = await widget.controller.webImporter
+                                        .importFromUrl(typed);
+                                    if (!ctx.mounted) return;
+                                    setSheetState(() {
+                                      fetchingPreview = false;
+                                      detectedCatalog = null;
+                                      detectedRemote = res.novel;
+                                      sheetUrlCtrl.text =
+                                          res.novel.sourceUrl ?? typed;
+                                    });
+                                  } catch (e) {
+                                    if (!ctx.mounted) return;
+                                    setSheetState(() {
+                                      fetchingPreview = false;
+                                      errMsg = e.toString();
+                                    });
+                                  }
+                                },
+                          child: fetchingPreview
+                              ? SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: darkOnAccent,
+                                  ),
+                                )
+                              : const Text(
+                                  'Go',
+                                  style: TextStyle(fontWeight: FontWeight.w700),
+                                ),
                         ),
                       ],
                     ),
@@ -709,7 +760,7 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                _resolvedSourceName,
+                                detectedRemote?.sourceName ?? _resolvedSourceName,
                                 style: TextStyle(
                                   color: palette.mutedText,
                                   fontSize: 13,
@@ -1292,7 +1343,10 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
           systemBrightness: MediaQuery.platformBrightnessOf(context),
         );
         final page = _currentPage;
-        final isNovelDetail = page?.selectedCatalogItem != null;
+        final liveDetected = page?.detectedNovel;
+        final hasLiveEntry =
+            liveDetected != null && liveDetected.chapters.length >= 2;
+        final isNovelDetail = page?.selectedCatalogItem != null || hasLiveEntry;
         final isFav = widget.controller.isSourceFavoritedUrl(_currentUrl);
         final darkOnAccent = palette.accent.computeLuminance() > 0.35
             ? const Color(0xFF1A1510)

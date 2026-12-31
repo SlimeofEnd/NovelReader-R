@@ -36,6 +36,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
   int _currentParagraphIndex = 0;
   int _currentPageIndex = 0;
   bool _translatingPara = false;
+  bool _fetchingChapter = false;
+  String? _fetchError;
 
   @override
   void initState() {
@@ -48,6 +50,53 @@ class _ReaderScreenState extends State<ReaderScreen> {
       if (mounted) setState(() => _now = DateTime.now());
     });
     _syncAutoTurnTimer();
+    unawaited(_ensureChapterLoaded(_currentChapterIndex));
+  }
+
+  Future<void> _ensureChapterLoaded(int chIdx, {bool force = false}) async {
+    final novel = widget.controller.novelById(widget.novelId);
+    if (novel == null || chIdx < 0 || chIdx >= novel.chapters.length) return;
+    final ch = novel.chapters[chIdx];
+    final hasRemote = ch.sourceUrl != null &&
+        (ch.sourceUrl!.startsWith('http://') ||
+            ch.sourceUrl!.startsWith('https://'));
+    if (!hasRemote) {
+      if (mounted && (_fetchingChapter || _fetchError != null)) {
+        setState(() {
+          _fetchingChapter = false;
+          _fetchError = null;
+        });
+      }
+      return;
+    }
+    if (!force && ch.isDownloaded && ch.paragraphs.isNotEmpty) return;
+
+    if (mounted) {
+      setState(() {
+        _fetchingChapter = true;
+        _fetchError = null;
+      });
+    }
+    try {
+      await widget.controller.fetchChapterIfNeeded(
+        widget.novelId,
+        chIdx,
+        force: force,
+      );
+      if (mounted && _currentChapterIndex == chIdx) {
+        setState(() {
+          _fetchingChapter = false;
+          _fetchError = null;
+        });
+      }
+    } catch (e) {
+      if (mounted && _currentChapterIndex == chIdx) {
+        setState(() {
+          _fetchingChapter = false;
+          _fetchError = e.toString();
+        });
+      }
+    }
   }
 
   @override
@@ -94,10 +143,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
       _currentChapterIndex = nextIdx;
       _currentParagraphIndex = 0;
       _currentPageIndex = 0;
+      _fetchError = null;
     });
     _persistPosition(nextIdx, 0);
     if (_scrollController.hasClients) _scrollController.jumpTo(0);
     if (_pageController.hasClients) _pageController.jumpToPage(0);
+    unawaited(_ensureChapterLoaded(nextIdx));
   }
 
   void _switchReadingMode(ReadingMode next) {
@@ -1079,8 +1130,90 @@ class _ReaderScreenState extends State<ReaderScreen> {
                           ),
                         ),
                       Expanded(
-                        child: isPaged
-                            ? PageView.builder(
+                        child: _fetchingChapter
+                            ? Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    CircularProgressIndicator(
+                                      color: palette.accent,
+                                    ),
+                                    const SizedBox(height: 14),
+                                    Text(
+                                      'Fetching ${chapter.title}...',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: palette.mutedText,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : (_fetchError != null && chapter.paragraphs.isEmpty
+                                ? Center(
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(24),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.cloud_off_rounded,
+                                            size: 38,
+                                            color: palette.accent,
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Text(
+                                            'Could not fetch chapter',
+                                            style: TextStyle(
+                                              fontFamily: 'serif',
+                                              fontSize: 20,
+                                              color: palette.text,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            _fetchError!,
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              color: palette.mutedText,
+                                              fontSize: 13,
+                                              height: 1.45,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 16),
+                                          Wrap(
+                                            spacing: 10,
+                                            runSpacing: 10,
+                                            alignment: WrapAlignment.center,
+                                            children: [
+                                              FilledButton.icon(
+                                                onPressed: () =>
+                                                    _ensureChapterLoaded(
+                                                  chIdx,
+                                                  force: true,
+                                                ),
+                                                icon: const Icon(
+                                                  Icons.refresh_rounded,
+                                                  size: 17,
+                                                ),
+                                                label: const Text('Retry'),
+                                              ),
+                                              if (chIdx + 1 < novel.chapters.length)
+                                                OutlinedButton(
+                                                  onPressed: () =>
+                                                      _goToChapter(chIdx + 1),
+                                                  child:
+                                                      const Text('Next chapter'),
+                                                ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  )
+                                : isPaged
+                                    ? PageView.builder(
                                 controller: _pageController,
                                 reverse: novel.rtl,
                                 itemCount: pages.length,
@@ -1196,7 +1329,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                     ),
                                   ],
                                 ),
-                              ),
+                              )),
                       ),
                       if (s.showHeaderFooter)
                         Padding(

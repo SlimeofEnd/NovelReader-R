@@ -458,6 +458,124 @@ class AppController extends ChangeNotifier {
     updateNovel(merged);
   }
 
+  /// Exposes the shared importer so InAppBrowserScreen can reuse site adapters.
+  WebNovelImporter get webImporter => _webImporter;
+
+  /// Fetches real chapter paragraphs on demand for undownloaded web novel chapters.
+  Future<Chapter> fetchChapterIfNeeded(
+    String novelId,
+    int chapterIndex, {
+    bool force = false,
+  }) async {
+    final novel = novelById(novelId);
+    if (novel == null || chapterIndex < 0 || chapterIndex >= novel.chapters.length) {
+      throw const ImportException('Chapter not found.');
+    }
+    final existing = novel.chapters[chapterIndex];
+    final hasRemoteUrl = existing.sourceUrl != null &&
+        (existing.sourceUrl!.startsWith('http://') ||
+            existing.sourceUrl!.startsWith('https://'));
+    if (!hasRemoteUrl) return existing;
+    if (!force && existing.isDownloaded && existing.paragraphs.isNotEmpty) {
+      return existing;
+    }
+
+    final fetched = await _webImporter.fetchChapter(existing);
+    final freshNovel = novelById(novelId);
+    if (freshNovel == null || chapterIndex >= freshNovel.chapters.length) {
+      return fetched;
+    }
+    final updatedChapters = List<Chapter>.from(freshNovel.chapters);
+    updatedChapters[chapterIndex] = fetched;
+    updateNovel(freshNovel.copyWith(chapters: updatedChapters));
+    return fetched;
+  }
+
+  /// Downloads pending web novel chapters sequentially with a polite delay.
+  Future<({int downloaded, int failed, String? lastError})> downloadChaptersBatch(
+    String novelId, {
+    int limit = 25,
+    bool all = false,
+    void Function(int done, int total)? onProgress,
+  }) async {
+    final novel = novelById(novelId);
+    if (novel == null) return (downloaded: 0, failed: 0, lastError: null);
+
+    final pendingIndices = <int>[];
+    for (var i = 0; i < novel.chapters.length; i++) {
+      final ch = novel.chapters[i];
+      final hasRemote = ch.sourceUrl != null &&
+          (ch.sourceUrl!.startsWith('http://') ||
+              ch.sourceUrl!.startsWith('https://'));
+      if (hasRemote && (!ch.isDownloaded || ch.paragraphs.isEmpty)) {
+        pendingIndices.add(i);
+        if (!all && pendingIndices.length >= limit) break;
+      }
+    }
+
+    var downloaded = 0;
+    var failed = 0;
+    String? lastError;
+    for (var p = 0; p < pendingIndices.length; p++) {
+      final idx = pendingIndices[p];
+      try {
+        await fetchChapterIfNeeded(novelId, idx);
+        downloaded++;
+      } catch (e) {
+        failed++;
+        lastError = e.toString();
+      }
+      onProgress?.call(p + 1, pendingIndices.length);
+      if (p + 1 < pendingIndices.length) {
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+      }
+    }
+    return (downloaded: downloaded, failed: failed, lastError: lastError);
+  }
+
+  /// Re-fetches the real TOC and metadata from [novel.sourceUrl] and merges
+  /// any new chapters while keeping reading position and Completed status intact.
+  Future<({int added, String? error, bool skippedDemo})> refreshNovelFromSource(
+    String novelId,
+  ) async {
+    final novel = novelById(novelId);
+    if (novel == null) return (added: 0, error: 'Novel not found.', skippedDemo: false);
+    final url = novel.sourceUrl?.trim() ?? '';
+    if (url.isEmpty || (!url.startsWith('http://') && !url.startsWith('https://'))) {
+      return (added: 0, error: null, skippedDemo: true);
+    }
+
+    try {
+      final res = await _webImporter.importFromUrl(url);
+      final fresh = novelById(novelId);
+      if (fresh == null) return (added: 0, error: null, skippedDemo: false);
+
+      final before = fresh.chapters.length;
+      final merged = WebNovelImporter.mergeUpdatedChapters(
+        fresh.copyWith(
+          coverUrl: (fresh.coverUrl == null || fresh.coverUrl!.isEmpty)
+              ? res.novel.coverUrl
+              : fresh.coverUrl,
+          author: (fresh.author.isEmpty || fresh.author == Uri.tryParse(url)?.host)
+              ? res.novel.author
+              : fresh.author,
+          synopsis: fresh.synopsis.startsWith('Imported from ')
+              ? res.novel.synopsis
+              : fresh.synopsis,
+        ),
+        res.novel.chapters,
+      );
+      updateNovel(merged);
+      return (
+        added: merged.chapters.length - before,
+        error: null,
+        skippedDemo: false,
+      );
+    } catch (e) {
+      return (added: 0, error: e.toString(), skippedDemo: false);
+    }
+  }
+
   // --- Reading Progress & Chapter Read State ---
 
   void saveReadingPosition({

@@ -46,46 +46,161 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   void _showAddCustomSourceDialog() {
     final nameCtrl = TextEditingController();
     final urlCtrl = TextEditingController();
-    showDialog(
+    final palette = ReaderThemePalette.resolve(
+      widget.controller.settings,
+      systemBrightness: MediaQuery.platformBrightnessOf(context),
+    );
+    final darkOnAccent = palette.accent.computeLuminance() > 0.35
+        ? const Color(0xFF1A1510)
+        : Colors.white;
+
+    showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Add custom source'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Source name',
-                hintText: 'e.g. My Novel Feed',
-              ),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            border: Border(
+              top: BorderSide(color: palette.border),
+              left: BorderSide(color: palette.border),
+              right: BorderSide(color: palette.border),
             ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: urlCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Base URL',
-                hintText: 'https://example.org or demo://my-feed',
-              ),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: palette.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'DISCOVER',
+                  style: TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 11,
+                    letterSpacing: 1.6,
+                    color: palette.mutedText,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Add Custom Source',
+                  style: TextStyle(
+                    fontFamily: 'serif',
+                    fontSize: 24,
+                    fontWeight: FontWeight.w500,
+                    color: palette.text,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Add any website to browse as a novel source.',
+                  style: TextStyle(color: palette.mutedText, fontSize: 13.5),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: urlCtrl,
+                  autofocus: true,
+                  keyboardType: TextInputType.url,
+                  style: TextStyle(color: palette.text),
+                  decoration: InputDecoration(
+                    hintText: 'https://example.com',
+                    prefixIcon: Icon(Icons.link_rounded, color: palette.accent),
+                    suffixIcon: IconButton(
+                      tooltip: 'Paste URL',
+                      icon: Icon(Icons.paste_rounded,
+                          size: 19, color: palette.accent),
+                      onPressed: () async {
+                        final clip = await Clipboard.getData('text/plain');
+                        if (clip?.text != null && clip!.text!.trim().isNotEmpty) {
+                          urlCtrl.text = clip.text!.trim();
+                        }
+                      },
+                    ),
+                    filled: true,
+                    fillColor: palette.surfaceElevated,
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: palette.accent.withValues(alpha: 0.6)),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: palette.accent, width: 1.5),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: nameCtrl,
+                  style: TextStyle(color: palette.text),
+                  decoration: InputDecoration(
+                    hintText: 'e.g. My Favourite Site',
+                    prefixIcon: Icon(Icons.label_outline_rounded,
+                        color: palette.mutedText),
+                    filled: true,
+                    fillColor: palette.surfaceElevated,
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: palette.border),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: palette.accent),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: palette.accent,
+                      foregroundColor: darkOnAccent,
+                      padding: const EdgeInsets.symmetric(vertical: 15),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(28),
+                      ),
+                    ),
+                    onPressed: () {
+                      final rawUrl = urlCtrl.text.trim();
+                      if (rawUrl.isEmpty) return;
+                      final fallbackName =
+                          Uri.tryParse(rawUrl.contains('://') ? rawUrl : 'https://$rawUrl')
+                                  ?.host ??
+                              rawUrl;
+                      widget.controller.addCustomSource(
+                        name: nameCtrl.text.trim().isEmpty
+                            ? fallbackName
+                            : nameCtrl.text.trim(),
+                        baseUrl: rawUrl,
+                      );
+                      Navigator.pop(ctx);
+                    },
+                    child: const Text(
+                      'Add Source',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              widget.controller.addCustomSource(
-                name: nameCtrl.text,
-                baseUrl: urlCtrl.text,
-              );
-              Navigator.pop(ctx);
-            },
-            child: const Text('Add'),
-          ),
-        ],
       ),
     );
   }

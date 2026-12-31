@@ -7,6 +7,7 @@ import '../../services/tts_engine.dart';
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/book_cover.dart';
+import 'in_app_browser_screen.dart';
 import 'listening_screen.dart';
 import 'reader_screen.dart';
 
@@ -27,6 +28,86 @@ class NovelDetailScreen extends StatefulWidget {
 class _NovelDetailScreenState extends State<NovelDetailScreen> {
   bool _reverseChapters = false;
   int _groupIndex = 0;
+  bool _checkingUpdates = false;
+  bool _downloading = false;
+  int _downloadDone = 0;
+  int _downloadTotal = 0;
+
+  Future<void> _handleRefresh(Novel novel) async {
+    if (_checkingUpdates) return;
+    setState(() => _checkingUpdates = true);
+    final url = novel.sourceUrl?.trim() ?? '';
+    final isRemote = url.startsWith('http://') || url.startsWith('https://');
+    if (isRemote) {
+      final res = await widget.controller.refreshNovelFromSource(novel.id);
+      if (!mounted) return;
+      setState(() => _checkingUpdates = false);
+      final msg = res.error != null
+          ? 'Update check failed: ${res.error}'
+          : (res.added > 0
+              ? 'Fetched ${res.added} new chapter(s). Your position is preserved.'
+              : 'Already up to date.');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } else {
+      final before = novel.chapters.length;
+      widget.controller.checkUpdatesForNovel(novel.id);
+      final after =
+          widget.controller.novelById(novel.id)?.chapters.length ?? before;
+      if (!mounted) return;
+      setState(() => _checkingUpdates = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            after > before
+                ? 'Fetched ${after - before} demo chapter(s). Your position is preserved.'
+                : 'Already up to date.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleDownloadPending(Novel novel) async {
+    if (_downloading) return;
+    final pending = novel.chapters.where((c) {
+      final url = c.sourceUrl ?? '';
+      return (url.startsWith('http://') || url.startsWith('https://')) &&
+          (!c.isDownloaded || c.paragraphs.isEmpty);
+    }).length;
+    if (pending == 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('All chapters are already downloaded.')),
+      );
+      return;
+    }
+    setState(() {
+      _downloading = true;
+      _downloadDone = 0;
+      _downloadTotal = pending > 25 ? 25 : pending;
+    });
+    final res = await widget.controller.downloadChaptersBatch(
+      novel.id,
+      limit: 25,
+      onProgress: (done, total) {
+        if (mounted) {
+          setState(() {
+            _downloadDone = done;
+            _downloadTotal = total;
+          });
+        }
+      },
+    );
+    if (!mounted) return;
+    setState(() => _downloading = false);
+    final suffix = res.failed > 0 ? ' (${res.failed} failed)' : '';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Downloaded ${res.downloaded} chapter(s)$suffix.',
+        ),
+      ),
+    );
+  }
 
   void _openReader({int? chapterIndex}) {
     final novel = widget.controller.novelById(widget.novelId);
@@ -747,28 +828,33 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
             actions: [
               IconButton(
                 tooltip: 'Check updates',
-                icon: const Icon(Icons.refresh),
-                onPressed: () {
-                  final before = novel.chapters.length;
-                  widget.controller.checkUpdatesForNovel(novel.id);
-                  final after =
-                      widget.controller.novelById(novel.id)?.chapters.length ?? before;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        after > before
-                            ? 'Fetched ${after - before} new chapter(s). Your position is preserved.'
-                            : 'Already up to date.',
-                      ),
-                    ),
-                  );
-                },
+                icon: _checkingUpdates
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh),
+                onPressed: _checkingUpdates ? null : () => _handleRefresh(novel),
               ),
               PopupMenuButton<String>(
                 onSelected: (v) async {
                   switch (v) {
                     case 'edit':
                       _editMetadata(novel);
+                    case 'open_source':
+                      final url = novel.sourceUrl?.trim();
+                      if (url != null && url.isNotEmpty) {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => InAppBrowserScreen(
+                              controller: widget.controller,
+                              initialUrl: url,
+                              sourceName: novel.sourceName,
+                            ),
+                          ),
+                        );
+                      }
                     case 'translate_title':
                       await widget.controller.translateNovelTitle(novel.id);
                     case 'toggle_title':
@@ -777,6 +863,16 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
                       );
                     case 'remove_trans_title':
                       widget.controller.removeTranslatedTitle(novel.id);
+                    case 'mark_all_read':
+                      final updatedChapters = novel.chapters
+                          .map((c) => c.copyWith(isRead: true))
+                          .toList();
+                      widget.controller.updateNovel(
+                        novel.copyWith(
+                          chapters: updatedChapters,
+                          status: ReadingStatus.completed,
+                        ),
+                      );
                     case 'export_md':
                       final md = widget.controller.exportNotebookMarkdown(novel.id);
                       await Clipboard.setData(ClipboardData(text: md));
@@ -791,6 +887,13 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
                 },
                 itemBuilder: (_) => [
                   const PopupMenuItem(value: 'edit', child: Text('Edit details')),
+                  if (novel.sourceUrl != null && novel.sourceUrl!.trim().isNotEmpty)
+                    PopupMenuItem(
+                      value: 'open_source',
+                      child: Text(
+                        'Open source page${novel.sourceName != null ? ' (${novel.sourceName})' : ''}',
+                      ),
+                    ),
                   const PopupMenuItem(
                     value: 'translate_title',
                     child: Text('Translate title & synopsis'),
@@ -807,6 +910,10 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
                       value: 'remove_trans_title',
                       child: Text('Remove translated title'),
                     ),
+                  const PopupMenuItem(
+                    value: 'mark_all_read',
+                    child: Text('Mark all read'),
+                  ),
                   const PopupMenuItem(
                     value: 'export_md',
                     child: Text('Export Notebook (.md)'),
@@ -873,7 +980,8 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          '${novel.chapters.length} chapter${novel.chapters.length == 1 ? '' : 's'} · ${novel.totalWords} words',
+                          '${novel.chapters.length} chapter${novel.chapters.length == 1 ? '' : 's'}'
+                          '${novel.chapters.any((c) => !c.isDownloaded) ? ' · ${novel.chapters.where((c) => c.isDownloaded && c.paragraphs.isNotEmpty).length} saved' : ' · ${novel.totalWords} words'}',
                           style: TextStyle(color: palette.mutedText, fontSize: 12),
                         ),
                       ],
@@ -893,7 +1001,7 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   OutlinedButton.icon(
                     onPressed: () {
                       widget.controller.startTts(
@@ -910,8 +1018,41 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
                     icon: const Icon(Icons.headphones),
                     label: const Text('Listen'),
                   ),
+                  if (novel.chapters.any((c) {
+                    final u = c.sourceUrl ?? '';
+                    return (u.startsWith('http://') || u.startsWith('https://')) &&
+                        (!c.isDownloaded || c.paragraphs.isEmpty);
+                  })) ...[
+                    const SizedBox(width: 8),
+                    IconButton.outlined(
+                      tooltip: _downloading
+                          ? 'Downloading $_downloadDone/$_downloadTotal'
+                          : 'Download next 25 chapters',
+                      onPressed: _downloading
+                          ? null
+                          : () => _handleDownloadPending(novel),
+                      icon: _downloading
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.cloud_download_outlined, size: 20),
+                    ),
+                  ],
                 ],
               ),
+              if (_downloading) ...[
+                const SizedBox(height: 8),
+                LinearProgressIndicator(
+                  value: _downloadTotal > 0 ? _downloadDone / _downloadTotal : null,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Downloading chapters $_downloadDone / $_downloadTotal...',
+                  style: TextStyle(color: palette.mutedText, fontSize: 11.5),
+                ),
+              ],
               const SizedBox(height: 14),
               Text(
                 novel.displaySynopsis,
@@ -1007,8 +1148,20 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
                           : FontWeight.normal,
                     ),
                   ),
-                  subtitle: Text('${ch.wordCount} words · ~${ch.estimatedMinutes()} min'),
-                  trailing: const Icon(Icons.chevron_right),
+                  subtitle: Text(
+                    ch.isDownloaded && ch.paragraphs.isNotEmpty
+                        ? '${ch.wordCount} words · ~${ch.estimatedMinutes()} min'
+                        : 'Online · tap to fetch',
+                  ),
+                  trailing: Icon(
+                    ch.isDownloaded && ch.paragraphs.isNotEmpty
+                        ? Icons.chevron_right
+                        : Icons.cloud_download_outlined,
+                    size: ch.isDownloaded && ch.paragraphs.isNotEmpty ? 22 : 18,
+                    color: ch.isDownloaded && ch.paragraphs.isNotEmpty
+                        ? palette.mutedText
+                        : palette.accent,
+                  ),
                   onTap: () => _openReader(chapterIndex: ch.index),
                 ),
             ],
