@@ -1,11 +1,11 @@
 {
-    "name": "novel_reader_r",
-    "short_name": "novel_reader_r",
+    "name": "NovelReader-R",
+    "short_name": "NovelReader-R",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#17130F",
+    "theme_color": "#D4A36A",
+    "description": "Clean-room, offline-first cross-platform novel, ebook, and read-aloud reader.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

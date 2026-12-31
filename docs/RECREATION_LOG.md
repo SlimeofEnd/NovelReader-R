@@ -36,3 +36,19 @@ After reviewing 9 user-provided screenshots of the original app's mobile UI, we 
    - Test suite caught tight `Row` overflows in `LibraryScreen` (`YOUR SHELF` icons), `NovelDetailScreen` (`Contents`), `ReaderScreen` (footer & bottom bar), `StatsScreen` (rank footer, narrative header, `ACTIVITY` toggle), `HomeShell` dock pill, and `AchievementsScreen` rank footer → fixed with `Expanded`, `Flexible`, `shrinkWrap`, and `Wrap`.
    - Browser QA at `412×880` caught 7 visual polish issues (`Continue` serif fallback, overlapping `2`/`2 VOL` and `Full`/`EPUB` grid badges, hero cover bottom border margin, mini thumbnail clipping on List/Books rows, white-on-amber contrast threshold `0.45 → 0.35`, bottom gap peek-through scrim, and `"1 chapters"` / `"planToRead"` labels) → all fixed in `book_cover.dart`, `app_theme.dart`, `home_shell.dart`, `library_screen.dart`, `stats_screen.dart`, and `novel_detail_screen.dart`.
 - **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings), `flutter test` (`19/19` passing at `412×915`), `flutter build web --release` (WASM dry-run OK), and `flutter build apk --debug` (`21.6s`).
+
+---
+
+## Phase 7 — Multi-Platform Installer Packaging & GitHub Actions Releases (2026-12-31)
+
+1. **Platform metadata & clean-room icons:**
+   - Generated original warm espresso & amber cloth-book launcher icons across Android (`mipmap-*`), iOS (`AppIcon.appiconset`, RGB no alpha), Windows (`app_icon.ico` multi-size), Web (`favicon.png` & manifest icons), and Linux (`packaging/assets/novel-reader-r.png`) via [generate_icons.py](../packaging/assets/generate_icons.py).
+   - Added `android.permission.INTERNET` to [AndroidManifest.xml](../android/app/src/main/AndroidManifest.xml), optional env-driven release keystore signing in [build.gradle.kts](../android/app/build.gradle.kts) (with debug fallback), and aligned display names/window titles to `NovelReader-R` across Android, iOS, Linux, Windows (`Runner.rc` ASCII-safe), and Web (`manifest.json` / `index.html`).
+2. **Installer packagers:**
+   - Windows: [installer.iss](../packaging/windows/installer.iss) (Inno Setup 6, per-user by default, optional desktop icon, uninstaller).
+   - Linux: [build-deb.sh](../packaging/linux/build-deb.sh) (`.deb` installing under `/opt/novel-reader-r` with desktop entry and icon) and [build-appimage.sh](../packaging/linux/build-appimage.sh) (`AppImage` via `appimagetool` with `APPIMAGE_EXTRACT_AND_RUN=1`).
+3. **GitHub Actions CI/CD:**
+   - Added [build-installers.yml](../.github/workflows/build-installers.yml) pinned to Flutter `3.50.0` / JDK `21` (`verify` → parallel `build-android`, `build-linux`, `build-windows`, `build-ios`, `build-web` → `release` with `SHA256SUMS.txt` on `v*` tags or `workflow_dispatch`).
+   - Pre-flight check caught nonexistent `libstdc++-dev` on Ubuntu 24.04 runners → replaced with `build-essential`.
+   - Verified YAML validity and bash script syntax before committing and pushing tag `v1.0.0`.
+

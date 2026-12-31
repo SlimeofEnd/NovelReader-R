@@ -61,9 +61,30 @@ flutter build web --release
 flutter build apk --debug
 ```
 
+## Downloads & Installers (GitHub Actions)
+
+Prebuilt installers are compiled automatically via [.github/workflows/build-installers.yml](.github/workflows/build-installers.yml) on every `v*` tag push (or manual `workflow_dispatch`) and published to [GitHub Releases](https://github.com/SlimeofEnd/NovelReader-R/releases):
+
+| Platform | Artifacts | Notes |
+| --- | --- | --- |
+| **Android** | `android-universal.apk`, `android-arm64-v8a.apk`, `armeabi-v7a`, `x86_64`, `android.aab` | Debug-signed by default unless `ANDROID_KEYSTORE_*` secrets are configured |
+| **Windows (x64)** | `windows-x64-setup.exe`, `windows-x64-portable.zip` | Inno Setup installer (per-user by default, no admin required) |
+| **Linux (x86_64)** | `linux-x86_64.AppImage`, `linux-amd64.deb`, `linux-x64.tar.gz` | Packaged via `packaging/linux/build-appimage.sh` and `build-deb.sh` |
+| **iOS** | `ios-unsigned.ipa` | Unsigned release bundle for sideloading (AltStore / SideStore / Sideloadly / TrollStore) |
+| **Web** | `web.zip` | Static Flutter Web release bundle |
+
+Every release also includes `SHA256SUMS.txt`.
+
 ### Project Layout
 
 ```text
+.github/workflows/
+  build-installers.yml        # Multi-platform CI/CD & GitHub Release pipeline
+packaging/
+  assets/generate_icons.py    # Original clean-room icon generator
+  linux/build-deb.sh          # Debian .deb packager
+  linux/build-appimage.sh     # AppImage packager
+  windows/installer.iss       # Inno Setup 6 Windows installer script
 lib/
   main.dart                   # Entry point & dynamic Material 3 theme wiring
   models/                     # Novel, annotations, settings, stats, backup models
@@ -71,9 +92,9 @@ lib/
   state/app_controller.dart   # Central ChangeNotifier state orchestration
   theme/app_theme.dart        # 8 paper themes & accent swatches
   ui/
-    home_shell.dart           # Customizable floating 4–6 tab bar & Resume/Listening pill
-    screens/                  # Library, Detail, Reader, Listening, Notebook/Vocab, Stats, Settings
-    widgets/book_cover.dart   # Cloth-bound cover renderer with series stack
+    home_shell.dart           # Customizable floating dock, + FAB, & circular-cover mini-player
+    screens/                  # Library, Discover, Detail, Reader, Listening, Notebook/Vocab, Stats, Achievements, Settings
+    widgets/                  # BookCover renderer & shared ImportSheet
 test/
   services_test.dart          # 18 unit tests covering services & documented edge cases
   widget_test.dart            # Integration test traversing core UI flows
@@ -83,7 +104,8 @@ test/
 
 ## Verification Summary
 
-- **Automated tests:** `19/19` passing (unit tests for EPUB/TXT/URL import, update merge safety, term replacement, dictionary, glossary/polish, spoiler-free horizon guarantee, character voice resolution, sleep timer, books-only backup safety, 9×9 ranks, 55 badges, hidden categories, `12pt` font minimum, OPDS security, plus end-to-end widget test).
+- **Automated tests:** `19/19` passing (unit tests for EPUB/TXT/URL import, update merge safety, term replacement, dictionary, glossary/polish, spoiler-free horizon guarantee, character voice resolution, sleep timer, books-only backup safety, 9×9 ranks, 55 badges, hidden categories, `12pt` font minimum, OPDS security, plus end-to-end widget test at `412×915`).
 - **Web build:** `flutter build web --release` (including WASM dry-run) succeeded.
 - **Android build:** `flutter build apk --debug` succeeded (`build/app/outputs/flutter-apk/app-debug.apk`).
-- **Visual QA:** Inspected all 6 views (`Library`, `Reader` + `Sepia` + `Speed Read`, `Listening`, `Notebook/Flashcards`, `Stats`, `Settings`) in headless Chrome via Flutter Web with zero console errors across two passes; fixed chip contrast, cloth-cover padding, opaque bars, mini-player symmetry, list clearance, and paragraph hover padding for italic quotes.
+- **Visual QA:** Verified desktop (`1280×712`) and mobile (`412×880`) layouts in headless Chrome via Flutter Web with zero console errors.
+- **CI Installers:** Built on GitHub Actions across `ubuntu-latest`, `windows-latest`, and `macos-latest` (Android APKs/AAB, Windows Setup `.exe`/portable `.zip`, Linux `AppImage`/`.deb`/`.tar.gz`, iOS unsigned `.ipa`, Web `.zip`).

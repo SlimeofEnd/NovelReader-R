@@ -1,0 +1,410 @@
+name: Build & Release Installers
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: 'Publish GitHub Release with all built installers'
+        required: false
+        type: boolean
+        default: true
+      release_tag:
+        description: 'Release tag override (defaults to v<pubspec version>)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-installers-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.50.0'
+  FLUTTER_CHANNEL: 'stable'
+
+jobs:
+  verify:
+    name: Analyze, Test & Resolve Version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      build_number: ${{ steps.version.outputs.build_number }}
+      should_release: ${{ steps.version.outputs.should_release }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version metadata
+        id: version
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+          INPUT_RELEASE: ${{ inputs.create_release }}
+        run: |
+          RAW_VERSION="$(grep -E '^version:' pubspec.yaml | head -n1 | awk '{print $2}' | tr -d '\r')"
+          PUB_VER="${RAW_VERSION%%+*}"
+          BUILD_NUM="${RAW_VERSION#*+}"
+          if [ "$BUILD_NUM" = "$RAW_VERSION" ] || [ -z "$BUILD_NUM" ]; then
+            BUILD_NUM="1"
+          fi
+
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+            SHOULD_RELEASE="true"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "$INPUT_RELEASE" = "true" ]; then
+            TAG="${INPUT_TAG:-v${PUB_VER}}"
+            SHOULD_RELEASE="true"
+          else
+            TAG="v${PUB_VER}"
+            SHOULD_RELEASE="false"
+          fi
+
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${BUILD_NUM}" >> "$GITHUB_OUTPUT"
+          echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
+          echo "Resolved tag=${TAG}, version=${VERSION}+${BUILD_NUM}, should_release=${SHOULD_RELEASE}"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze code
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run unit & widget tests
+        run: flutter test
+
+  build-android:
+    name: Build Android (APK & AAB)
+    needs: verify
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Configure optional release keystore
+        id: signing
+        shell: bash
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release-keystore.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release-keystore.jks" >> "$GITHUB_ENV"
+            echo "Release keystore configured."
+          else
+            echo "No ANDROID_KEYSTORE_BASE64 secret set; falling back to debug signing."
+          fi
+
+      - name: Build Android APKs & App Bundle
+        shell: bash
+        run: |
+          TAG="${{ needs.verify.outputs.tag }}"
+          VER="${{ needs.verify.outputs.version }}"
+          BUILD_NUM="${{ needs.verify.outputs.build_number }}"
+          mkdir -p dist
+
+          flutter build apk --release --build-name="$VER" --build-number="$BUILD_NUM"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/NovelReader-R-${TAG}-android-universal.apk"
+
+          flutter build apk --release --split-per-abi --build-name="$VER" --build-number="$BUILD_NUM"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            if [ -f "build/app/outputs/flutter-apk/app-${abi}-release.apk" ]; then
+              cp "build/app/outputs/flutter-apk/app-${abi}-release.apk" "dist/NovelReader-R-${TAG}-android-${abi}.apk"
+            fi
+          done
+
+          flutter build appbundle --release --build-name="$VER" --build-number="$BUILD_NUM"
+          cp build/app/outputs/bundle/release/app-release.aab "dist/NovelReader-R-${TAG}-android.aab"
+
+          ls -lh dist/
+
+      - name: Cleanup keystore
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/release-keystore.jks"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-android
+          path: dist/*
+          if-no-files-found: error
+
+  build-linux:
+    name: Build Linux (AppImage, .deb, .tar.gz)
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux desktop build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev build-essential \
+            dpkg-dev curl file
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          cache: true
+
+      - name: Enable Linux desktop & install dependencies
+        run: |
+          flutter config --enable-linux-desktop
+          flutter pub get
+
+      - name: Build Linux release bundle
+        shell: bash
+        run: |
+          VER="${{ needs.verify.outputs.version }}"
+          BUILD_NUM="${{ needs.verify.outputs.build_number }}"
+          flutter build linux --release --build-name="$VER" --build-number="$BUILD_NUM"
+          ls -la build/linux/x64/release/bundle/
+
+      - name: Package .tar.gz, .deb, and .AppImage
+        shell: bash
+        run: |
+          TAG="${{ needs.verify.outputs.tag }}"
+          VER="${{ needs.verify.outputs.version }}"
+          BUNDLE="build/linux/x64/release/bundle"
+          mkdir -p dist
+
+          tar -czf "dist/NovelReader-R-${TAG}-linux-x64.tar.gz" -C "$BUNDLE" .
+
+          chmod +x packaging/linux/build-deb.sh packaging/linux/build-appimage.sh
+          ./packaging/linux/build-deb.sh "$VER" "$BUNDLE" "dist/NovelReader-R-${TAG}-linux-amd64.deb"
+          ./packaging/linux/build-appimage.sh "$VER" "$BUNDLE" "dist/NovelReader-R-${TAG}-linux-x86_64.AppImage"
+
+          ls -lh dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-linux
+          path: dist/*
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows (Setup .exe & Portable .zip)
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          cache: true
+
+      - name: Enable Windows desktop & install dependencies
+        shell: pwsh
+        run: |
+          flutter config --enable-windows-desktop
+          flutter pub get
+
+      - name: Build Windows release bundle
+        shell: pwsh
+        run: |
+          $ver = "${{ needs.verify.outputs.version }}"
+          $buildNum = "${{ needs.verify.outputs.build_number }}"
+          flutter build windows --release --build-name="$ver" --build-number="$buildNum"
+          Get-ChildItem build\windows\x64\runner\Release
+
+      - name: Package portable .zip and Inno Setup .exe
+        shell: pwsh
+        run: |
+          $tag = "${{ needs.verify.outputs.tag }}"
+          $ver = "${{ needs.verify.outputs.version }}"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+
+          $zipPath = "dist\NovelReader-R-$tag-windows-x64-portable.zip"
+          Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath $zipPath -Force
+
+          $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) {
+            $candidate = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            if (Test-Path $candidate) {
+              $iscc = $candidate
+            } else {
+              choco install innosetup -y --no-progress
+              $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            }
+          }
+
+          & $iscc "/DMyAppVersion=$ver" "/DMyOutputBaseFilename=NovelReader-R-$tag-windows-x64-setup" "packaging\windows\installer.iss"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup failed with exit code $LASTEXITCODE"
+          }
+          Get-ChildItem dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-windows
+          path: dist/*
+          if-no-files-found: error
+
+  build-ios:
+    name: Build iOS (Unsigned .ipa)
+    needs: verify
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build unsigned iOS release app & package .ipa
+        shell: bash
+        run: |
+          TAG="${{ needs.verify.outputs.tag }}"
+          VER="${{ needs.verify.outputs.version }}"
+          BUILD_NUM="${{ needs.verify.outputs.build_number }}"
+          mkdir -p dist "$RUNNER_TEMP/ipa/Payload"
+
+          flutter build ios --release --no-codesign --build-name="$VER" --build-number="$BUILD_NUM"
+          cp -R build/ios/iphoneos/Runner.app "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -r -y "$GITHUB_WORKSPACE/dist/NovelReader-R-${TAG}-ios-unsigned.ipa" Payload)
+          ls -lh dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-ios
+          path: dist/*
+          if-no-files-found: error
+
+  build-web:
+    name: Build Web Bundle (.zip)
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Web release & package .zip
+        shell: bash
+        run: |
+          TAG="${{ needs.verify.outputs.tag }}"
+          VER="${{ needs.verify.outputs.version }}"
+          BUILD_NUM="${{ needs.verify.outputs.build_number }}"
+          mkdir -p dist
+
+          flutter build web --release --build-name="$VER" --build-number="$BUILD_NUM"
+          (cd build/web && zip -r "$GITHUB_WORKSPACE/dist/NovelReader-R-${TAG}-web.zip" .)
+          ls -lh dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-web
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs:
+      - verify
+      - build-android
+      - build-linux
+      - build-windows
+      - build-ios
+      - build-web
+    if: needs.verify.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all installer artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: installers-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Generate SHA256 checksums
+        shell: bash
+        run: |
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          ls -lh
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.verify.outputs.tag }}
+          name: NovelReader-R ${{ needs.verify.outputs.tag }}
+          generate_release_notes: true
+          files: release-assets/*
+          body: |
+            Clean-room, offline-first build of **NovelReader-R** (`${{ needs.verify.outputs.tag }}`) built via GitHub Actions.
+
+            ### Downloads
+            - **Android:**
+              - `*-android-universal.apk` (works on all ABIs)
+              - `*-android-arm64-v8a.apk` (recommended for modern phones)
+              - `*-android-armeabi-v7a.apk` / `*-android-x86_64.apk`
+              - `*-android.aab` (Google Play App Bundle)
+              - *Note: Release APKs are signed with the default debug key unless `ANDROID_KEYSTORE_*` repository secrets are configured.*
+            - **Windows (x64):**
+              - `*-windows-x64-setup.exe` (Inno Setup installer — per-user by default, no admin required)
+              - `*-windows-x64-portable.zip` (extract and run `novel_reader_r.exe`)
+            - **Linux (x86_64):**
+              - `*-linux-x86_64.AppImage` (`chmod +x` and run directly)
+              - `*-linux-amd64.deb` (`sudo apt install ./NovelReader-R-*-linux-amd64.deb`)
+              - `*-linux-x64.tar.gz` (portable bundle)
+            - **iOS:**
+              - `*-ios-unsigned.ipa` (unsigned release build for sideloading via AltStore / SideStore / Sideloadly / TrollStore)
+            - **Web:**
+              - `*-web.zip` (static Flutter Web release bundle)
+            - **Checksums:** `SHA256SUMS.txt`

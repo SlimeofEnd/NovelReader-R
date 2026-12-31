@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.slimeofend" "\0"
-            VALUE "FileDescription", "novel_reader_r" "\0"
+            VALUE "CompanyName", "SlimeofEnd" "\0"
+            VALUE "FileDescription", "NovelReader-R - Clean-Room Offline Novel & Ebook Reader" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "novel_reader_r" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.slimeofend. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 SlimeofEnd. All rights reserved." "\0"
             VALUE "OriginalFilename", "novel_reader_r.exe" "\0"
-            VALUE "ProductName", "novel_reader_r" "\0"
+            VALUE "ProductName", "NovelReader-R" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

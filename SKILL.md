@@ -64,9 +64,10 @@ lib/
 3. **Add unit tests:** Verify happy path and documented edge cases (e.g., books-only backup safety, spoiler-free chapter ceiling, case/whole-word term replacement).
 4. **Build UI:** Wire through `AppController` using Material 3 theme tokens and accessible semantics labels.
 5. **Verify:**
-   - `flutter analyze` (zero errors/warnings expected)
+   - `flutter analyze --no-fatal-infos` (zero errors/warnings expected)
    - `flutter test` (all unit & widget tests passing)
-   - `flutter build web` + headless browser screenshot check for UI changes
+   - `flutter build web --release` + headless browser screenshot check for UI changes
    - `flutter build apk --debug` for milestone Android verification
+   - Push a `v*` tag (or trigger `.github/workflows/build-installers.yml` via `workflow_dispatch`) to build and publish Android APK/AAB, Windows Setup `.exe`/portable `.zip`, Linux `AppImage`/`.deb`/`.tar.gz`, iOS unsigned `.ipa`, and Web `.zip` installers with `SHA256SUMS.txt`.
 6. **Record:** Update the row in `docs/FEATURE_PARITY.md` (`Verified`), append verification notes to `docs/RECREATION_LOG.md`, and keep `README.md` current.
 7. **Commit:** Commit logical milestones with clear messages (no generated build artifacts committed).
