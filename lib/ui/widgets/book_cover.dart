@@ -84,83 +84,101 @@ class BookCover extends StatelessWidget {
               ),
             ),
           ),
-          // Title & author typography.
-          Padding(
-            padding: width < 90
-                ? const EdgeInsets.fromLTRB(13, 10, 12, 10)
-                : const EdgeInsets.fromLTRB(18, 16, 17, 16),
-            child: Column(
-              crossAxisAlignment:
-                  novel.rtl ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                if (showBadge)
-                  Align(
-                    alignment: Alignment.topRight,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.42),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        seriesCount > 1 ? '$seriesCount VOL' : novel.sourceFormat,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: width < 90 ? 7.5 : 9,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.6,
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  const SizedBox(height: 8),
-                Flexible(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: novel.rtl
-                        ? CrossAxisAlignment.end
-                        : CrossAxisAlignment.start,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          novel.displayTitle,
-                          maxLines: width < 90 ? 2 : 3,
-                          overflow: TextOverflow.ellipsis,
-                          textDirection:
-                              novel.rtl ? TextDirection.rtl : TextDirection.ltr,
-                          style: TextStyle(
-                            color: const Color(0xFFFAF6F0),
-                            fontFamily: 'serif',
-                            fontSize: width < 90 ? 10 : 13.5,
-                            fontWeight: FontWeight.w600,
-                            height: 1.15,
-                          ),
-                        ),
-                      ),
-                      if (height >= 115) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          novel.author,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.72),
-                            fontSize: width < 90 ? 8.5 : 10,
-                            letterSpacing: 0.3,
-                          ),
-                        ),
-                      ],
-                    ],
+          // Title & author typography (or monogram on mini thumbnails).
+          if (width < 68)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: Text(
+                  novel.displayTitle.isNotEmpty
+                      ? novel.displayTitle.substring(0, 1).toUpperCase()
+                      : 'N',
+                  style: TextStyle(
+                    color: const Color(0xFFFAF6F0),
+                    fontFamily: 'serif',
+                    fontSize: width * 0.44,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-              ],
+              ),
+            )
+          else
+            Padding(
+              padding: width < 96
+                  ? const EdgeInsets.fromLTRB(14, 12, 13, 14)
+                  : const EdgeInsets.fromLTRB(18, 16, 17, 16),
+              child: Column(
+                crossAxisAlignment:
+                    novel.rtl ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  if (showBadge)
+                    Align(
+                      alignment: Alignment.topRight,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.42),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          seriesCount > 1 ? '$seriesCount VOL' : novel.sourceFormat,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: width < 96 ? 7.5 : 9,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.6,
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    const SizedBox(height: 8),
+                  Flexible(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: novel.rtl
+                          ? CrossAxisAlignment.end
+                          : CrossAxisAlignment.start,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            novel.displayTitle,
+                            maxLines: width < 96 ? 3 : 3,
+                            overflow: TextOverflow.ellipsis,
+                            textDirection:
+                                novel.rtl ? TextDirection.rtl : TextDirection.ltr,
+                            style: TextStyle(
+                              color: const Color(0xFFFAF6F0),
+                              fontFamily: 'serif',
+                              fontSize: width < 96 ? 10.5 : 13.5,
+                              fontWeight: FontWeight.w600,
+                              height: 1.15,
+                            ),
+                          ),
+                        ),
+                        if (height >= 140) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            novel.author,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.72),
+                              fontSize: width < 96 ? 8.5 : 10,
+                              letterSpacing: 0.3,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
           if (showProgress && progress > 0)
             Positioned(
               left: 0,

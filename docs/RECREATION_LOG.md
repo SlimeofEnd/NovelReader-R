@@ -6,75 +6,33 @@ This document records the chronological clean-room recreation process: public re
 
 ## Clean-Room Methodology
 
-1. **Public specification only:** Features and UX patterns were catalogued strictly from `https://arcreaders.app/` (and its public guides, `/download`, `/support`, `/press`, `/licenses`, `/privacy`, `/terms`), Google Play (`com.notasimplestudio.arcreaders`), and Apple App Store (`id6762717697`) release notes (`v1.0.33`–`v1.2.23`).
+1. **Public specification only:** Features and UX patterns were catalogued strictly from `https://arcreaders.app/` (and its public guides, `/download`, `/support`, `/press`, `/licenses`, `/privacy`, `/terms`), Google Play (`com.notasimplestudio.arcreaders`), Apple App Store (`id6762717697`) release notes (`v1.0.33`–`v1.2.23`), and user-supplied UI reference screenshots for layout hierarchy comparison.
 2. **No binary reverse engineering:** No APK, Windows installer, AppImage, or `.deb` packages were downloaded, decompiled, or disassembled.
 3. **Original implementation:** All architecture, Dart/Flutter source code, design tokens, icons, original sample fiction, and tests were authored from scratch.
-4. **Iterative verify-and-compare:** Every feature area was verified with automated unit/widget tests and live headless browser screenshots against the documented specification, including specific edge cases from release notes and community reviews.
+4. **Iterative verify-and-compare:** Every feature area was verified with automated unit/widget tests and live headless browser screenshots against the documented specification and reference layout hierarchy.
 
 ---
 
-## Phase 0 — Public Reconnaissance & Environment Setup (2026-12-30)
+## Phase 0–5 — Research, Clean-Room Core MVP & Initial Verification (2026-12-30)
 
-- Inspected repository `/home/antigravity/SlimeofEnd/NovelReader-R`: initial commit `c539e0e` with `# NovelReader-R` in `README.md`.
-- Gathered public documentation from:
-  - `https://arcreaders.app/` (home, `#library`, `#listen`, `#reader`, `#pricing`, `#faq`, `#download`)
-  - Public guides & blog posts (`how-to-read-web-novels-offline`, `web-novel-to-audiobook`, `best-mtl-novel-reader`, `cbz-cbr-comic-reader`, `m4b-audiobook-player`, `opds-calibre-reader-app`, `translate-web-novels-free`, `web-novel-recap`, `epub-reader-with-tts`, etc.)
-  - Legal/support pages (`/terms`, `/privacy`, `/dmca`, `/licenses`, `/press`, `/support`)
-  - Google Play Store listing & user reviews (highlighting 100 MB eviction fix, manual glossary multi-select bloat complaint, `12pt` minimum font size, reading lamp toggle)
-  - Apple App Store listing (`v1.0.33`–`v1.2.23` version history)
-- Discovered key public UI/feature details later reflected in our original design:
-  - 5 paper themes on site (`Sage`, `Sepia`, `Light`, `Dark`, `AMOLED`) + `E-ink` mode in app
-  - Character aliases sharing one private Character note
-  - `Polish` mode alongside translation + glossary `lock`/`ignore`
-  - `Welcome Back` ("Previously on...") spoiler-safe card
-  - Audio ducking under narration
-  - `Week | Month | Year | All` stats period filter + `9 ranks × 9 levels` + `55 badges`
-- Verified VM toolchains: `Flutter 3.50.0` / `Dart 3.14.0`, Android SDK 34–36, `google-chrome`, `Node 22`, `Rust 1.100`, `Python 3.12`. (GTK3 dev headers not preinstalled, so native Linux binary wasn't compiled in this VM.)
-- User confirmed: **Flutter/Dart**, **Phased Core MVP + adapter specs**, **NovelReader-R original branding**, **automated tests + Flutter Web Chrome verification (+ Android APK check)**.
+- Created [SPEC.md](SPEC.md), [FEATURE_PARITY.md](FEATURE_PARITY.md), [SKILL.md](../SKILL.md), and [README.md](../README.md).
+- Scaffolded multi-platform Flutter (`android`, `ios`, `linux`, `windows`, `web`) with pure-Dart cross-platform packages (`archive`, `xml`, `http`, `shared_preferences`, `file_picker`, `intl`).
+- Built all domain models, 11 pure-Dart services, 8 paper palettes, cloth-bound covers, and Core MVP screens.
+- Verified `19/19` unit/widget tests, `flutter build web --release`, `flutter build apk --debug`, and two headless browser QA passes on desktop width (`1280×712`), fixing 6 initial visual issues.
+- Pushed initial milestones (`7053d2e`, `36e5ec5`, `22b2b48`, `e7a3299`).
 
 ---
 
-## Phase 1 — Specification & Documentation Scaffolding (2026-12-30)
+## Phase 6 — Reference Screenshot UX Alignment & Mobile Portrait QA (2026-12-31)
 
-- Created [SPEC.md](SPEC.md), [FEATURE_PARITY.md](FEATURE_PARITY.md) (60 rows), [RECREATION_LOG.md](RECREATION_LOG.md), and [SKILL.md](../SKILL.md).
+After reviewing 9 user-provided screenshots of the original app's mobile UI, we identified structural mismatches and redesigned our clean-room screens accordingly (keeping 100% original code, NovelReader-R branding, and zero ads/coins/paywalls):
 
----
-
-## Phase 2 — Multi-Platform Flutter Scaffold & Dependencies (2026-12-30)
-
-- Ran `flutter create . --project-name novel_reader_r --org com.slimeofend --platforms=android,ios,linux,windows,web`.
-- Added cross-platform pure-Dart-friendly dependencies: `archive 4.8.3`, `xml 7.4.0`, `http 1.7.0`, `shared_preferences 2.5.6`, `file_picker 13.6.3`, `intl 0.20.3`.
-- Inspected `file_picker 13.6.3` API (`FilePicker.pickFile` static methods + `xFile.readAsBytes()`) before writing UI code.
-
----
-
-## Phase 3 — Domain Models, Services & State Layer (2026-12-30)
-
-- Authored 5 model modules (`lib/models/`): `novel.dart`, `annotations.dart`, `settings.dart`, `stats.dart`, `backup.dart`.
-- Authored 11 pure-Dart services (`lib/services/`): `storage_service.dart`, `epub_parser.dart`, `txt_parser.dart`, `web_novel_importer.dart`, `term_replacer.dart`, `dictionary_service.dart`, `translation_service.dart`, `recap_service.dart`, `tts_engine.dart`, `backup_service.dart`, `gamification_service.dart`, `extension_adapters.dart`, and `sample_data.dart`.
-- Wired central `AppController` (`lib/state/app_controller.dart`) and 8-preset `ReaderThemePalette` (`lib/theme/app_theme.dart`).
-
----
-
-## Phase 4 — UI Implementation (2026-12-30)
-
-- Built `BookCover` (cloth-bound cover + spine crease + series stack silhouette), `HomeShell` (floating customizable 4–6 tab bar + Resume/Listening pill), and 7 screens: `LibraryScreen`, `NovelDetailScreen`, `ReaderScreen`, `ListeningScreen`, `NotebookVocabScreen`, `StatsScreen`, and `SettingsScreen`.
-
----
-
-## Phase 5 — Automated Verification, Build & Visual QA Fixes (2026-12-31)
-
-- First `flutter analyze` caught 3 `num` → `int` `.clamp(...)` typing errors (in `listening_screen.dart` and `reader_screen.dart`) plus minor lints (`prefer_initializing_formals`, `use_build_context_synchronously`, `onReorderItem`); fixed immediately.
-- First `flutter test`: **18/18 unit tests passed**. Widget test caught a real `1.0 px` overflow on compact `72×104` `BookCover` tiles and a `RichText` finder mismatch on drop-cap paragraphs; fixed both.
-- Second `flutter test`: **19/19 passed**.
-- First `flutter build web --release`: succeeded in `55.3s` (including WASM dry-run).
-- Live headless browser QA across all 6 views (`http://localhost:8090`, zero console errors) caught 6 visual polish issues:
-  1. `ChoiceChip` selected text contrast too low in `Sepia` theme → added `secondaryContainer`, `onSecondaryContainer`, `secondaryLabelStyle`, and `checkmarkColor` in `app_theme.dart`.
-  2. Tight right padding on `BookCover` (`"Orbital Almanac"` touched inner hairline frame) → widened inner horizontal padding.
-  3. Semi-transparent Reader top/bottom overlay bars and floating tab bar showed faint text bleed-through → switched backgrounds to solid `palette.surface`.
-  4. Mini-player bar kept FAB right margin on non-Library tabs → switched to `right: activeTab == AppTabId.library ? 88 : 20`.
-  5. Floating mini-player overlapped the 3rd saved word row on `Flashcards` → increased bottom scroll padding across `NotebookVocabScreen`, `StatsScreen`, and `SettingsScreen` from `110/120` to `156`.
-  6. Italic closing quotation mark protruded slightly past `InkWell` hover tint on paragraph → added inner `Padding(horizontal: 6, vertical: 2)` and subtle `hoverColor` inside `InkWell` (`reader_screen.dart`).
-- **Second-pass browser re-QA (`http://localhost:8090`, 0 console errors):** confirmed items 1–5 fixed cleanly (`BookCover` wrapping & margins, opaque Reader overlay bars, `Sepia` chip contrast, symmetric mini-player & bottom scroll clearance on `Flashcards`, opaque floating bottom pill bar on `Stats`/`Settings`).
-- **Android debug build:** `flutter build apk --debug` succeeded cleanly (`build/app/outputs/flutter-apk/app-debug.apk`).
-- **Final automated checks:** `flutter analyze --no-fatal-infos` (0 errors) and `flutter test` (`19/19` passing).
+1. **Discover tab (previously missing):** Added [source_item.dart](../lib/models/source_item.dart), `SampleData.sources()`, `AppBackup.sources`, `AppController` source CRUD (`toggleSourceFavorite`, `addCustomSource`, `deleteCustomSource`), and [discover_screen.dart](../lib/ui/screens/discover_screen.dart) (`N SOURCES`, `Edit`, search bar, `Top picks` count badge, colored rounded-square source cards, globe domain, `CUSTOM` badge, star toggles).
+2. **HomeShell floating dock & mini-player:** Replaced static 4-column bar with the reference-style **expanded-pill active tab dock** (`Library`, `Discover`, `Stats`, `Settings`), adjacent circular amber **`+` FAB** on Library & Discover (backed by shared [import_sheet.dart](../lib/ui/widgets/import_sheet.dart)), and **circular-cover mini-player bar** floating directly above the dock with a bottom fade scrim so scrolled items never peek sharply through the gap.
+3. **Library redesign:** Added top-right circular utility buttons (`Lamp`, `Search`, `Notifications` with update count badge), `Library · N titles` + History/Sort row, serif/italic **`Continue reading`** header, scope switcher dropdown (`All`/`Web Novels`/`Books`/etc.) + category pills with warm dot & count, hero **`PICKING UP WHERE YOU LEFT OFF`** card (`CH X / Y`, progress bar + `%`, dark-on-amber `Resume reading` button), **`YOUR SHELF`** toolbar (`Pick for me`, `Arrange`, `Multi-select`, `Find series`) + 3-way **`Grid | List | Compact`** switcher, and non-overlapping top-right grid badges.
+4. **Stats upgrade + dedicated Reading Progress screen:** Added `hourlySeconds` (24-hour rhythm) and `novelSeconds` (per-novel time) tracking with a 14-day baseline for period comparisons; added **`Custom`** date range picker, **`All novels`** filter, glowing gold-medal Rank card, **`YOUR 2026 IN READING`** banner, narrative comparison sentence, 2×2 metric grid, 3-way **`Chapters | Minutes | Words`** Activity bar chart, **`YOUR RHYTHM`** 24-hour histogram + `Peak hours` / `Busiest day` / `Reading pace (WPM)`, **`GENRES`** breakdown bars, and **`BOOKS IN THIS PERIOD`** list. Moved the 9×9 Rank ladder & all 55 badges into [achievements_screen.dart](../lib/ui/screens/achievements_screen.dart) opened via the Rank card `>` chevron and Settings.
+5. **Settings grouped list:** Refactored [settings_screen.dart](../lib/ui/screens/settings_screen.dart) from an inline control wall into crisp icon/title/subtitle/chevron groups (`READING`, `YOUR READING`, `DATA`, `APP`, `COMMUNITY & EXTENSIONS`, `SUPPORT`), adding local reader profile row, clean-room `Offline & Ad-Free` banner, `Resume where I left off` switch toggle, focused modal sheets, and centered `NovelReader-R / Version 1.0.0 · Clean-Room Edition` footer.
+6. **Mobile portrait (`412×915` / `412×880`) fixes:**
+   - Test suite caught tight `Row` overflows in `LibraryScreen` (`YOUR SHELF` icons), `NovelDetailScreen` (`Contents`), `ReaderScreen` (footer & bottom bar), `StatsScreen` (rank footer, narrative header, `ACTIVITY` toggle), `HomeShell` dock pill, and `AchievementsScreen` rank footer → fixed with `Expanded`, `Flexible`, `shrinkWrap`, and `Wrap`.
+   - Browser QA at `412×880` caught 7 visual polish issues (`Continue` serif fallback, overlapping `2`/`2 VOL` and `Full`/`EPUB` grid badges, hero cover bottom border margin, mini thumbnail clipping on List/Books rows, white-on-amber contrast threshold `0.45 → 0.35`, bottom gap peek-through scrim, and `"1 chapters"` / `"planToRead"` labels) → all fixed in `book_cover.dart`, `app_theme.dart`, `home_shell.dart`, `library_screen.dart`, `stats_screen.dart`, and `novel_detail_screen.dart`.
+- **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings), `flutter test` (`19/19` passing at `412×915`), `flutter build web --release` (WASM dry-run OK), and `flutter build apk --debug` (`21.6s`).

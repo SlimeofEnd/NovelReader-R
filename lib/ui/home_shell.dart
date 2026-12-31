@@ -1,35 +1,52 @@
 import 'package:flutter/material.dart';
 
+import '../../models/novel.dart';
 import '../../models/settings.dart';
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
+import 'screens/discover_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/listening_screen.dart';
 import 'screens/notebook_vocab_screen.dart';
 import 'screens/reader_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/stats_screen.dart';
+import 'widgets/import_sheet.dart';
 
+/// Floating pill dock + circular '+' FAB + floating circular-cover mini-player,
+/// matching the layout hierarchy from the user's reference screenshots.
 class HomeShell extends StatelessWidget {
   const HomeShell({super.key, required this.controller});
   final AppController controller;
 
   IconData _iconFor(AppTabId id) => switch (id) {
-        AppTabId.library => Icons.auto_stories_outlined,
+        AppTabId.library => Icons.menu_book_outlined,
+        AppTabId.discover => Icons.explore_outlined,
+        AppTabId.stats => Icons.auto_graph_rounded,
+        AppTabId.settings => Icons.tune_rounded,
         AppTabId.notebook => Icons.bookmark_border,
         AppTabId.vocab => Icons.style_outlined,
-        AppTabId.stats => Icons.bar_chart_rounded,
         AppTabId.audio => Icons.headphones_outlined,
+      };
+
+  IconData _activeIconFor(AppTabId id) => switch (id) {
+        AppTabId.library => Icons.menu_book_rounded,
+        AppTabId.discover => Icons.explore_rounded,
+        AppTabId.stats => Icons.auto_graph_rounded,
         AppTabId.settings => Icons.tune_rounded,
+        AppTabId.notebook => Icons.bookmark_rounded,
+        AppTabId.vocab => Icons.style_rounded,
+        AppTabId.audio => Icons.headphones_rounded,
       };
 
   Widget _screenFor(AppTabId id) => switch (id) {
         AppTabId.library => LibraryScreen(controller: controller),
+        AppTabId.discover => DiscoverScreen(controller: controller),
+        AppTabId.stats => StatsScreen(controller: controller),
+        AppTabId.settings => SettingsScreen(controller: controller),
         AppTabId.notebook => NotebookVocabScreen(controller: controller),
         AppTabId.vocab => NotebookVocabScreen(controller: controller),
-        AppTabId.stats => StatsScreen(controller: controller),
         AppTabId.audio => ListeningScreen(controller: controller),
-        AppTabId.settings => SettingsScreen(controller: controller),
       };
 
   @override
@@ -45,8 +62,12 @@ class HomeShell extends StatelessWidget {
         final tabs = s.visibleTabs;
         final activeIdx = controller.currentTabIndex.clamp(0, tabs.length - 1);
         final activeTab = tabs[activeIdx];
-        final recent = controller.mostRecentNovel;
-        final showMiniPlayer = controller.ttsPlaying && activeTab != AppTabId.audio;
+        final showFab =
+            activeTab == AppTabId.library || activeTab == AppTabId.discover;
+        final miniTarget = (controller.ttsPlaying && controller.ttsNovelId != null
+                ? controller.novelById(controller.ttsNovelId!)
+                : null) ??
+            controller.mostRecentNovel;
 
         return Scaffold(
           body: Stack(
@@ -55,78 +76,113 @@ class HomeShell extends StatelessWidget {
                 index: activeIdx,
                 children: [for (final t in tabs) _screenFor(t)],
               ),
-              // Floating Resume Reading / Now Listening pill above tab bar
-              if ((showMiniPlayer || (activeTab == AppTabId.library && recent != null)) &&
-                  s.floatingTabBar)
-                Positioned(
-                  left: 20,
-                  right: activeTab == AppTabId.library ? 88 : 20,
-                  bottom: 84,
-                  child: _floatingPill(context, palette, showMiniPlayer),
-                ),
-              // Floating pill bottom navigation bar
               if (s.floatingTabBar)
                 Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: 14,
-                  child: Container(
-                    height: 58,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    decoration: BoxDecoration(
-                      color: palette.surface,
-                      borderRadius: BorderRadius.circular(30),
-                      border: Border.all(color: palette.border),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.34),
-                          blurRadius: 18,
-                          offset: const Offset(0, 6),
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: 168,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            palette.background.withValues(alpha: 0.0),
+                            palette.background.withValues(alpha: 0.88),
+                            palette.background,
+                          ],
+                          stops: const [0.0, 0.45, 0.85],
                         ),
-                      ],
+                      ),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  ),
+                ),
+              if (s.floatingTabBar)
+                Positioned(
+                  left: 14,
+                  right: 14,
+                  bottom: 12,
+                  child: SafeArea(
+                    top: false,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        for (var i = 0; i < tabs.length; i++)
-                          Expanded(
-                            child: Semantics(
-                              selected: i == activeIdx,
-                              label: tabs[i].label,
-                              button: true,
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(24),
-                                onTap: () => controller.setTabIndex(i),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
+                        // Floating circular-cover mini-player bar
+                        if (miniTarget != null && activeTab != AppTabId.audio)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: _miniPlayerBar(context, palette, miniTarget),
+                          ),
+                        // Floating pill dock + adjacent circular '+' FAB
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Container(
+                                height: 60,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: palette.surface,
+                                  borderRadius: BorderRadius.circular(32),
+                                  border: Border.all(color: palette.border),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.38),
+                                      blurRadius: 18,
+                                      offset: const Offset(0, 6),
+                                    ),
+                                  ],
+                                ),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceAround,
                                   children: [
-                                    Icon(
-                                      _iconFor(tabs[i]),
-                                      size: 20,
-                                      color: i == activeIdx
-                                          ? palette.accent
-                                          : palette.mutedText,
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      tabs[i].label,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: i == activeIdx
-                                            ? FontWeight.w700
-                                            : FontWeight.w400,
-                                        color: i == activeIdx
-                                            ? palette.accent
-                                            : palette.mutedText,
+                                    for (var i = 0; i < tabs.length; i++)
+                                      _dockItem(
+                                        tab: tabs[i],
+                                        selected: i == activeIdx,
+                                        palette: palette,
+                                        onTap: () => controller.setTabIndex(i),
                                       ),
-                                    ),
                                   ],
                                 ),
                               ),
                             ),
-                          ),
+                            if (showFab) ...[
+                              const SizedBox(width: 12),
+                              Semantics(
+                                label: 'Import web novel or book',
+                                button: true,
+                                child: Material(
+                                  color: palette.accent,
+                                  shape: const CircleBorder(),
+                                  elevation: 4,
+                                  child: InkWell(
+                                    customBorder: const CircleBorder(),
+                                    onTap: () =>
+                                        showAddImportSheet(context, controller),
+                                    child: SizedBox(
+                                      width: 58,
+                                      height: 58,
+                                      child: Icon(
+                                        Icons.add,
+                                        size: 28,
+                                        color: palette.accent.computeLuminance() >
+                                                0.35
+                                            ? const Color(0xFF1A1510)
+                                            : Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
                       ],
                     ),
                   ),
@@ -142,6 +198,7 @@ class HomeShell extends StatelessWidget {
                     for (final t in tabs)
                       NavigationDestination(
                         icon: Icon(_iconFor(t)),
+                        selectedIcon: Icon(_activeIconFor(t)),
                         label: t.label,
                       ),
                   ],
@@ -151,64 +208,181 @@ class HomeShell extends StatelessWidget {
     );
   }
 
-  Widget _floatingPill(
+  Widget _dockItem({
+    required AppTabId tab,
+    required bool selected,
+    required ReaderThemePalette palette,
+    required VoidCallback onTap,
+  }) {
+    return Semantics(
+      selected: selected,
+      label: tab.label,
+      button: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(26),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          padding: EdgeInsets.symmetric(
+            horizontal: selected ? 12 : 9,
+            vertical: 10,
+          ),
+          decoration: BoxDecoration(
+            color: selected
+                ? palette.accent.withValues(alpha: palette.isDark ? 0.2 : 0.22)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(26),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                selected ? _activeIconFor(tab) : _iconFor(tab),
+                size: 20,
+                color: selected ? palette.accent : palette.mutedText,
+              ),
+              if (selected) ...[
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    tab.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: palette.isDark ? palette.accent : palette.text,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _miniPlayerBar(
     BuildContext context,
     ReaderThemePalette palette,
-    bool showMiniPlayer,
+    Novel target,
   ) {
-    final target = (showMiniPlayer && controller.ttsNovelId != null
-            ? controller.novelById(controller.ttsNovelId!)
-            : null) ??
-        controller.mostRecentNovel;
-    if (target == null) return const SizedBox.shrink();
+    final chNum = target.lastChapterIndex + 1;
+    final total = target.chapters.length;
+    final coverColor = Color(target.coverColorValue);
 
     return Material(
-      color: palette.surfaceElevated,
-      borderRadius: BorderRadius.circular(24),
-      elevation: 4,
+      color: palette.surface,
+      borderRadius: BorderRadius.circular(30),
+      elevation: 6,
       child: InkWell(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(30),
         onTap: () {
           Navigator.of(context).push(
             MaterialPageRoute(
-              builder: (_) => showMiniPlayer
+              builder: (_) => controller.ttsPlaying
                   ? ListeningScreen(controller: controller)
                   : ReaderScreen(controller: controller, novelId: target.id),
             ),
           );
         },
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          padding: const EdgeInsets.fromLTRB(8, 7, 10, 7),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(30),
             border: Border.all(color: palette.border),
           ),
           child: Row(
             children: [
-              Icon(
-                showMiniPlayer ? Icons.graphic_eq : Icons.menu_book,
-                color: palette.accent,
-                size: 18,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
+              // Circular thumbnail cover avatar
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color.lerp(coverColor, Colors.white, 0.16)!,
+                      coverColor,
+                      Color.lerp(coverColor, Colors.black, 0.32)!,
+                    ],
+                  ),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.18),
+                  ),
+                ),
                 child: Text(
-                  showMiniPlayer
-                      ? 'Listening: ${target.displayTitle}'
-                      : 'Resume: ${target.displayTitle}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  target.displayTitle.isNotEmpty
+                      ? target.displayTitle.characters.first
+                      : 'N',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontFamily: 'serif',
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-              if (showMiniPlayer)
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  icon: const Icon(Icons.pause, size: 18),
-                  onPressed: controller.pauseTts,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      target.displayTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.text,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      controller.ttsPlaying
+                          ? 'Listening · Chapter $chNum of $total'
+                          : 'Chapter $chNum of $total',
+                      style: TextStyle(
+                        color: palette.mutedText,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ],
                 ),
+              ),
+              IconButton(
+                tooltip: controller.ttsPlaying ? 'Pause listening' : 'Listen',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  controller.ttsPlaying
+                      ? Icons.pause_rounded
+                      : Icons.headphones_outlined,
+                  color: controller.ttsPlaying ? palette.accent : palette.text,
+                ),
+                onPressed: () {
+                  if (controller.ttsPlaying) {
+                    controller.pauseTts();
+                  } else {
+                    controller.startTts(
+                      novelId: target.id,
+                      chapterIndex: target.lastChapterIndex,
+                      paragraphIndex: target.lastParagraphIndex,
+                    );
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            ListeningScreen(controller: controller),
+                      ),
+                    );
+                  }
+                },
+              ),
             ],
           ),
         ),

@@ -1179,12 +1179,17 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                 'Ch. ${chIdx + 1}/${novel.chapters.length}',
                                 style: TextStyle(color: palette.mutedText, fontSize: 11),
                               ),
-                              const Spacer(),
-                              Text(
-                                isPaged
-                                    ? 'Page ${_currentPageIndex + 1}/${pages.length}'
-                                    : '${chapter.wordCount} words · tap text for menu',
-                                style: TextStyle(color: palette.mutedText, fontSize: 11),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  isPaged
+                                      ? 'Page ${_currentPageIndex + 1}/${pages.length}'
+                                      : '${chapter.wordCount} words',
+                                  textAlign: TextAlign.end,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: palette.mutedText, fontSize: 11),
+                                ),
                               ),
                             ],
                           ),
@@ -1406,18 +1411,25 @@ class _ReaderScreenState extends State<ReaderScreen> {
     required String label,
     required VoidCallback onTap,
   }) =>
-      InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 20),
-              const SizedBox(height: 2),
-              Text(label, style: const TextStyle(fontSize: 11)),
-            ],
+      Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 20),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 10.5),
+                ),
+              ],
+            ),
           ),
         ),
       );

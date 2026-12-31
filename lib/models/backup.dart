@@ -1,6 +1,7 @@
 import 'annotations.dart';
 import 'novel.dart';
 import 'settings.dart';
+import 'source_item.dart';
 import 'stats.dart';
 
 enum BackupScope {
@@ -27,6 +28,7 @@ class AppBackup {
     this.termRules = const [],
     this.glossary = const [],
     this.vocab = const [],
+    this.sources = const [],
     this.activity = const ReadingActivity(),
     this.settings,
   });
@@ -42,6 +44,7 @@ class AppBackup {
   final List<TermRule> termRules;
   final List<GlossaryEntry> glossary;
   final List<VocabCard> vocab;
+  final List<SourceDirectoryItem> sources;
   final ReadingActivity activity;
   final ReaderSettings? settings;
 
@@ -58,6 +61,7 @@ class AppBackup {
         'termRules': termRules.map((t) => t.toJson()).toList(),
         'glossary': glossary.map((g) => g.toJson()).toList(),
         'vocab': vocab.map((v) => v.toJson()).toList(),
+        'sources': sources.map((s) => s.toJson()).toList(),
         'activity': activity.toJson(),
         'settings': settings?.toJson(),
       };
@@ -96,6 +100,10 @@ class AppBackup {
             .toList(),
         vocab: (json['vocab'] as List<dynamic>? ?? [])
             .map((e) => VocabCard.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList(),
+        sources: (json['sources'] as List<dynamic>? ?? [])
+            .map((e) => SourceDirectoryItem.fromJson(
+                Map<String, dynamic>.from(e as Map)))
             .toList(),
         activity: json['activity'] is Map
             ? ReadingActivity.fromJson(

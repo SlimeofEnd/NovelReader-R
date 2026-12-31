@@ -8,7 +8,8 @@ A clean-room, offline-first, cross-platform novel, ebook, and read-aloud reader 
 
 ## Key Features Implemented
 
-- **Unified Library & Organization:** Web novels and imported local books on one shelf, cloth-bound fallback covers, format badges, series stacking (`2 VOL`) + "Find series" auto-grouping, categories (create/rename/hide), filters (`All`, `Web Novels`, `Books`, `Series`, `Reading`, `Completed`, `Uncategorized`), full-text library search, manual drag-to-arrange order, multi-select batch actions, "Pick for me", optional Reading Lamp toggle, Reading History with one-tap restore, and Resume / Listening floating pill.
+- **Unified Library & Organization:** Editorial `Continue reading` serif/italic header, top utility circles (`Lamp`, `Search`, `Notifications` with update badge), scope switcher + category pills with dot & count, hero `PICKING UP WHERE YOU LEFT OFF` card, `YOUR SHELF` toolbar (`Pick for me`, `Arrange`, `Multi-select`, `Find series`), **`Grid | List | Compact`** switcher, cloth-bound fallback covers (with monogram mini thumbnails), series stacking (`2 VOL`), soft-remove Reading History with restore, and expanded-pill floating dock + circular `+` FAB + circular-cover mini-player.
+- **Discover Sources Directory:** `Top picks` section with count badge, search across sources, colored emblem source cards with globe domains, `CUSTOM` tags, star toggles, and `Edit` mode to add/remove custom sources (persisted in backups).
 - **Offline-First Importers:**
   - Pure-Dart **EPUB** importer (ZIP + `container.xml` + OPF metadata + NCX TOC + XHTML sanitization + automatic Arabic/Hebrew RTL detection).
   - **TXT** importer (heading-based chapter splitter + fallback chunking).

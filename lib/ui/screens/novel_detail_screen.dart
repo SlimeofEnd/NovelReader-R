@@ -854,7 +854,12 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
                           runSpacing: 6,
                           children: [
                             Chip(
-                              label: Text(novel.status.name),
+                              label: Text(switch (novel.status) {
+                                ReadingStatus.planToRead => 'Plan to Read',
+                                ReadingStatus.reading => 'Reading',
+                                ReadingStatus.completed => 'Completed',
+                                ReadingStatus.paused => 'Paused',
+                              }),
                               visualDensity: VisualDensity.compact,
                             ),
                             for (final tag in novel.tags.take(3))
@@ -866,7 +871,7 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          '${novel.chapters.length} chapters · ${novel.totalWords} words',
+                          '${novel.chapters.length} chapter${novel.chapters.length == 1 ? '' : 's'} · ${novel.totalWords} words',
                           style: TextStyle(color: palette.mutedText, fontSize: 12),
                         ),
                       ],
@@ -946,11 +951,14 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
               const Divider(height: 28),
               Row(
                 children: [
-                  const Text(
-                    'Contents',
-                    style: TextStyle(fontFamily: 'serif', fontSize: 20, fontWeight: FontWeight.w600),
+                  const Expanded(
+                    child: Text(
+                      'Contents',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontFamily: 'serif', fontSize: 20, fontWeight: FontWeight.w600),
+                    ),
                   ),
-                  const Spacer(),
                   TextButton.icon(
                     onPressed: () =>
                         setState(() => _reverseChapters = !_reverseChapters),
@@ -958,7 +966,7 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
                       _reverseChapters ? Icons.arrow_upward : Icons.arrow_downward,
                       size: 16,
                     ),
-                    label: Text(_reverseChapters ? 'Newest first' : 'Oldest first'),
+                    label: Text(_reverseChapters ? 'Newest' : 'Oldest'),
                   ),
                 ],
               ),

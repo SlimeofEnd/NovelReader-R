@@ -1,5 +1,6 @@
 import '../models/annotations.dart';
 import '../models/novel.dart';
+import '../models/source_item.dart';
 import '../models/stats.dart';
 import 'gamification_service.dart';
 
@@ -8,6 +9,97 @@ import 'gamification_service.dart';
 /// highlights, bookmarks, flashcards, stats) is immediately testable offline.
 class SampleData {
   const SampleData._();
+
+  static List<SourceDirectoryItem> sources() => const [
+        SourceDirectoryItem(
+          id: 'src-royalroad',
+          name: 'Royal Road',
+          domain: 'royalroad.com',
+          baseUrl: 'https://www.royalroad.com',
+          badgeColorValue: 0xFF284B63,
+          iconLetter: 'R',
+          isFavorite: true,
+        ),
+        SourceDirectoryItem(
+          id: 'src-scribblehub',
+          name: 'Scribble Hub',
+          domain: 'scribblehub.com',
+          baseUrl: 'https://www.scribblehub.com',
+          badgeColorValue: 0xFF4A3F5C,
+          iconLetter: 'S',
+          isFavorite: true,
+        ),
+        SourceDirectoryItem(
+          id: 'src-ao3',
+          name: 'Archive of Our Own',
+          domain: 'archiveofourown.org',
+          baseUrl: 'https://archiveofourown.org',
+          badgeColorValue: 0xFF7A2626,
+          iconLetter: 'A',
+          isFavorite: true,
+        ),
+        SourceDirectoryItem(
+          id: 'src-gutenberg',
+          name: 'Project Gutenberg',
+          domain: 'gutenberg.org',
+          baseUrl: 'https://www.gutenberg.org',
+          badgeColorValue: 0xFF2D5A4B,
+          iconLetter: 'G',
+          isFavorite: true,
+        ),
+        SourceDirectoryItem(
+          id: 'src-novelupdates',
+          name: 'Novel Updates',
+          domain: 'novelupdates.com',
+          baseUrl: 'https://www.novelupdates.com',
+          badgeColorValue: 0xFF34495E,
+          iconLetter: 'N',
+        ),
+        SourceDirectoryItem(
+          id: 'src-syosetu',
+          name: 'Syosetu (小説家になろう)',
+          domain: 'syosetu.com',
+          baseUrl: 'https://syosetu.com',
+          badgeColorValue: 0xFF2C5F78,
+          iconLetter: 'な',
+          language: 'ja',
+        ),
+        SourceDirectoryItem(
+          id: 'src-kakuyomu',
+          name: 'Kakuyomu (カクヨム)',
+          domain: 'kakuyomu.jp',
+          baseUrl: 'https://kakuyomu.jp',
+          badgeColorValue: 0xFF366988,
+          iconLetter: 'カ',
+          language: 'ja',
+        ),
+        SourceDirectoryItem(
+          id: 'src-chrysanthemum',
+          name: 'Chrysanthemum Garden',
+          domain: 'chrysanthemumgarden.com',
+          baseUrl: 'https://chrysanthemumgarden.com',
+          badgeColorValue: 0xFF6B4C3B,
+          iconLetter: 'C',
+        ),
+        SourceDirectoryItem(
+          id: 'src-creativenovels',
+          name: 'Creative Novels',
+          domain: 'creativenovels.com',
+          baseUrl: 'https://creativenovels.com',
+          badgeColorValue: 0xFF4F5D2F,
+          iconLetter: 'C',
+        ),
+        SourceDirectoryItem(
+          id: 'src-demo',
+          name: 'Offline Demo Feed',
+          domain: 'demo://signal-horizon',
+          baseUrl: 'demo://signal-horizon',
+          badgeColorValue: 0xFF9C6635,
+          iconLetter: 'D',
+          isFavorite: true,
+          isCustom: true,
+        ),
+      ];
 
   static List<ShelfCategory> categories() => const [
         ShelfCategory(id: 'cat-fantasy', name: 'Favorites', order: 0),
@@ -322,16 +414,20 @@ class SampleData {
   static ReadingActivity activity() {
     final now = DateTime.now();
     final daily = <String, DailyStat>{};
-    const mins = [18, 25, 0, 32, 41, 22, 29];
-    const words = [3400, 4800, 0, 6200, 7900, 4100, 5600];
-    const chs = [1, 2, 0, 2, 3, 1, 2];
-    for (var i = 0; i < 7; i++) {
-      final d = now.subtract(Duration(days: 6 - i));
+    // 14 days so "vs previous period" comparisons work out of the box.
+    const mins = [24, 30, 15, 28, 35, 19, 21, 18, 25, 0, 32, 41, 22, 29];
+    const words = [
+      4200, 5600, 2900, 5100, 6800, 3400, 4000,
+      3400, 4800, 0, 6200, 7900, 4100, 5600,
+    ];
+    const chs = [2, 2, 1, 2, 3, 1, 1, 1, 2, 0, 2, 3, 1, 2];
+    for (var i = 0; i < 14; i++) {
+      final d = now.subtract(Duration(days: 13 - i));
       final key = GamificationService.dateKey(d);
       daily[key] = DailyStat(
         dateKey: key,
         secondsRead: mins[i] * 60,
-        secondsListened: i == 6 ? 300 : (i == 4 ? 420 : 0),
+        secondsListened: i == 13 ? 300 : (i == 11 ? 420 : 0),
         wordsRead: words[i],
         chaptersCompleted: chs[i],
         lampLit: mins[i] > 0,
@@ -339,6 +435,22 @@ class SampleData {
     }
     return ReadingActivity(
       daily: daily,
+      hourlySeconds: const {
+        7: 2800,
+        8: 1200,
+        16: 3600,
+        17: 3200,
+        18: 2100,
+        19: 1900,
+        20: 900,
+        22: 450,
+      },
+      novelSeconds: const {
+        'novel-lantern-coast-1': 5400,
+        'book-orbital-almanac': 3300,
+        'novel-lantern-coast-2': 1200,
+        'novel-arabic-sample': 900,
+      },
       vocabReviews: 4,
       speedReadSessions: 1,
       themesUsed: const ['dark', 'sepia'],

@@ -13,9 +13,10 @@ Future<AppController> _createTestController() async {
 }
 
 void main() {
-  testWidgets('Library renders, filters, opens novel detail, reader, and tabs',
+  testWidgets('Reference-aligned flow: Library, Discover, Reader, Stats, Progress, Settings',
       (tester) async {
-    tester.view.physicalSize = const Size(1280, 900);
+    // Test on mobile portrait aspect ratio matching reference screenshots.
+    tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
@@ -25,17 +26,16 @@ void main() {
     await tester.pumpWidget(NovelReaderApp(controller: controller));
     await tester.pumpAndSettle();
 
-    // Library header & starter shelf visible
-    expect(find.text('Your shelf'), findsOneWidget);
-    expect(find.text('The Lantern Coast'), findsWidgets);
+    // Library header ("Continue reading" serif + italic amber) & hero card
+    expect(find.text('Continue '), findsOneWidget);
+    expect(find.text('reading'), findsOneWidget);
+    expect(find.text('PICKING UP WHERE YOU LEFT OFF'), findsOneWidget);
+    expect(find.text('YOUR SHELF'), findsOneWidget);
 
-    // Light the reading lamp
-    await tester.tap(find.text('Lamp lit'));
-    await tester.pump();
-    expect(controller.isLampLitToday, isTrue);
-
-    // Filter to Books only
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Books'));
+    // Filter to Books via the library-switcher dropdown matching reference UI
+    await tester.tap(find.byTooltip('Filter by type'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Books').last);
     await tester.pumpAndSettle();
     expect(find.text('Notes from an Orbital Almanac'), findsWidgets);
 
@@ -43,46 +43,57 @@ void main() {
     await tester.tap(find.text('Notes from an Orbital Almanac').last);
     await tester.pumpAndSettle();
     expect(find.text('Contents'), findsOneWidget);
-    expect(find.text('Story so far'), findsOneWidget);
 
     await tester.tap(find.textContaining('Continue Ch.'));
     await tester.pumpAndSettle();
-    // Reader displays chapter text (paragraph 0 uses drop-cap RichText)
     expect(find.textContaining('Paper in Microgravity'), findsWidgets);
     expect(
       find.textContaining('bookmark becomes a tiny anchor', findRichText: true),
       findsOneWidget,
     );
 
-    // Toggle reader chrome by tapping paragraph and open Display sheet
+    // Toggle reader chrome and back to HomeShell
     await tester.tap(find.textContaining('Good typography works the same way'));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(find.text('Speed Read'), findsOneWidget);
-    expect(find.text('Display'), findsOneWidget);
-
-    // Navigate back to HomeShell and check Stats tab shows 55 badges
     await tester.tap(find.byIcon(Icons.arrow_back));
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Stats'));
+    // Discover tab (2nd tab in dock — tap Semantics label "Discover")
+    await tester.tap(find.bySemanticsLabel('Discover'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discover'), findsWidgets);
+    expect(find.text('Top picks'), findsOneWidget);
+    expect(find.text('Royal Road'), findsOneWidget);
+
+    // Stats tab
+    await tester.tap(find.bySemanticsLabel('Stats'));
     await tester.pumpAndSettle();
     expect(find.text('Reading stats'), findsOneWidget);
+    expect(find.text('Custom'), findsOneWidget);
+
+    // Open dedicated Reading progress / Achievements screen (55 badges)
+    await tester.tap(find.text('Adept').first);
+    await tester.pumpAndSettle();
     expect(find.textContaining('/ 55)'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
-    // Check Notebook & Vocab tab
-    await tester.tap(find.text('Notebook'));
+    // Scroll Stats down to verify YOUR RHYTHM section
+    await tester.drag(find.text('Reading stats'), const Offset(0, -500));
     await tester.pumpAndSettle();
-    expect(find.text('Notebook & Vocab'), findsOneWidget);
-    await tester.tap(find.text('Flashcards'));
-    await tester.pumpAndSettle();
-    expect(find.text('Mini-game quiz'), findsOneWidget);
+    expect(find.text('YOUR RHYTHM'), findsOneWidget);
 
-    // Check Settings tab
-    await tester.tap(find.text('Settings'));
+    // Settings tab (clean grouped list)
+    await tester.tap(find.bySemanticsLabel('Settings'));
     await tester.pumpAndSettle();
-    expect(find.text('Paper Theme'), findsOneWidget);
-    expect(find.text('Capability & Adapter Hub'), findsOneWidget);
+    expect(find.text('Offline & Ad-Free'), findsOneWidget);
+    expect(find.text('Reader preferences'), findsOneWidget);
+    await tester.drag(find.text('Reader preferences'), const Offset(0, -500));
+    await tester.pumpAndSettle();
+    expect(find.text('Backup & restore'), findsOneWidget);
   });
 }

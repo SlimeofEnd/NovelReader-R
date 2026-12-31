@@ -1,4 +1,3 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/novel.dart';
@@ -31,6 +30,8 @@ enum ShelfSort {
   final String label;
 }
 
+enum ShelfViewMode { grid, list, compact }
+
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key, required this.controller});
   final AppController controller;
@@ -42,6 +43,7 @@ class LibraryScreen extends StatefulWidget {
 class _LibraryScreenState extends State<LibraryScreen> {
   ShelfFilter _filter = ShelfFilter.all;
   ShelfSort _sort = ShelfSort.custom;
+  ShelfViewMode _viewMode = ShelfViewMode.grid;
   String? _categoryFilter;
   String _query = '';
   bool _searching = false;
@@ -122,7 +124,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
         items.sort((a, b) => b.progress.compareTo(a.progress));
     }
 
-    // Group series into one stacked tile when searching is off.
     if (q.isNotEmpty) {
       return items.map((n) => _ShelfEntry(primary: n, volumes: [n])).toList();
     }
@@ -200,7 +201,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     showBadge: false,
                   ),
                   title: Text('Vol. ${vol.volumeNumber} · ${vol.displayTitle}'),
-                  subtitle: Text('${vol.chapters.length} chapters · ${(vol.progress * 100).round()}%'),
+                  subtitle: Text(
+                    '${vol.chapters.length} chapters · ${(vol.progress * 100).round()}%',
+                  ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -214,209 +217,70 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  void _showAddImportSheet() {
-    final urlCtrl = TextEditingController();
-    final txtTitleCtrl = TextEditingController();
-    final txtBodyCtrl = TextEditingController();
-    String? errorMsg;
-    var busy = false;
-
+  void _showNotificationsSheet() {
+    final updates =
+        widget.controller.activeNovels.where((n) => n.hasNewChapters).toList();
     showModalBottomSheet(
       context: context,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          final palette = ReaderThemePalette.resolve(
-            widget.controller.settings,
-            systemBrightness: MediaQuery.platformBrightnessOf(ctx),
-          );
-          return Padding(
-            padding: EdgeInsets.only(
-              left: 20,
-              right: 20,
-              top: 20,
-              bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 children: [
-                  const Text(
-                    'Add to your shelf',
-                    style: TextStyle(
-                      fontFamily: 'serif',
-                      fontSize: 22,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Paste a public web novel link, try demo://signal-horizon offline, or import local EPUB/TXT files.',
-                    style: TextStyle(color: palette.mutedText, fontSize: 13),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: urlCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Web Novel URL',
-                      hintText: 'demo://starlight-express or https://...',
-                      border: OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.link),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: busy
-                              ? null
-                              : () async {
-                                  final messenger = ScaffoldMessenger.of(context);
-                                  final input = urlCtrl.text.trim().isEmpty
-                                      ? 'demo://signal-horizon'
-                                      : urlCtrl.text.trim();
-                                  setSheetState(() {
-                                    busy = true;
-                                    errorMsg = null;
-                                  });
-                                  try {
-                                    final res = await widget.controller
-                                        .importWebNovelUrl(input);
-                                    if (!ctx.mounted) return;
-                                    Navigator.pop(ctx);
-                                    messenger.showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Added "${res.novel.title}" (${res.novel.chapters.length} chapters).',
-                                        ),
-                                      ),
-                                    );
-                                  } catch (e) {
-                                    setSheetState(() {
-                                      busy = false;
-                                      errorMsg = e.toString();
-                                    });
-                                  }
-                                },
-                          icon: busy
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : const Icon(Icons.download),
-                          label: const Text('Fetch URL'),
-                        ),
+                  const Expanded(
+                    child: Text(
+                      'Chapter updates',
+                      style: TextStyle(
+                        fontFamily: 'serif',
+                        fontSize: 22,
+                        fontWeight: FontWeight.w600,
                       ),
-                      const SizedBox(width: 10),
-                      OutlinedButton.icon(
-                        onPressed: busy
-                            ? null
-                            : () async {
-                                final messenger = ScaffoldMessenger.of(context);
-                                try {
-                                  final file = await FilePicker.pickFile(
-                                    type: FileType.custom,
-                                    allowedExtensions: const ['epub', 'txt'],
-                                  );
-                                  if (file == null) return;
-                                  final bytes = await file.xFile.readAsBytes();
-                                  final name = file.name;
-                                  if (name.toLowerCase().endsWith('.epub')) {
-                                    final imported = widget.controller
-                                        .importEpubBytes(bytes, fallbackTitle: name);
-                                    if (!ctx.mounted) return;
-                                    Navigator.pop(ctx);
-                                    messenger.showSnackBar(
-                                      SnackBar(
-                                        content: Text('Imported EPUB "${imported.title}".'),
-                                      ),
-                                    );
-                                  } else {
-                                    final text = String.fromCharCodes(bytes);
-                                    final imported = widget.controller.importTxtContent(
-                                      text,
-                                      title: name.replaceAll(RegExp(r'\.txt$', caseSensitive: false), ''),
-                                    );
-                                    if (!ctx.mounted) return;
-                                    Navigator.pop(ctx);
-                                    messenger.showSnackBar(
-                                      SnackBar(
-                                        content: Text('Imported TXT "${imported.title}".'),
-                                      ),
-                                    );
-                                  }
-                                } catch (e) {
-                                  setSheetState(() => errorMsg = 'File import failed: $e');
-                                }
-                              },
-                        icon: const Icon(Icons.upload_file),
-                        label: const Text('EPUB / TXT'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  const Divider(),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Quick Paste TXT Story',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: txtTitleCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Book title',
-                      border: OutlineInputBorder(),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: txtBodyCtrl,
-                    maxLines: 3,
-                    decoration: const InputDecoration(
-                      labelText: 'Text content (splits on "Chapter N" headings)',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: () {
-                        final raw = txtBodyCtrl.text.trim();
-                        if (raw.isEmpty) return;
-                        final imported = widget.controller.importTxtContent(
-                          raw,
-                          title: txtTitleCtrl.text.trim().isEmpty
-                              ? 'Pasted Story'
-                              : txtTitleCtrl.text.trim(),
-                        );
-                        Navigator.pop(ctx);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Added "${imported.title}" (${imported.chapters.length} chapters).'),
+                  TextButton.icon(
+                    onPressed: () {
+                      final added = widget.controller.checkAllWebUpdates();
+                      Navigator.pop(ctx);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            added > 0
+                                ? 'Found $added new chapter(s).'
+                                : 'All web novels are up to date.',
                           ),
-                        );
-                      },
-                      icon: const Icon(Icons.note_add_outlined),
-                      label: const Text('Save TXT Book'),
-                    ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.refresh, size: 17),
+                    label: const Text('Check all'),
                   ),
-                  if (errorMsg != null) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      errorMsg!,
-                      style: const TextStyle(color: Colors.redAccent, fontSize: 12),
-                    ),
-                  ],
                 ],
               ),
-            ),
-          );
-        },
+              const SizedBox(height: 8),
+              if (updates.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 18),
+                  child: Text('No unread chapter alerts. Tap "Check all" to fetch updates.'),
+                )
+              else
+                for (final n in updates)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.fiber_new_rounded),
+                    title: Text(n.displayTitle),
+                    subtitle: Text('${n.chapters.length} chapters available'),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _openNovel(n);
+                    },
+                  ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -584,6 +448,96 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
+  Widget _circleAction({
+    required IconData icon,
+    required ReaderThemePalette palette,
+    required VoidCallback onTap,
+    required String tooltip,
+    bool active = false,
+    String? badgeText,
+  }) {
+    return Semantics(
+      label: tooltip,
+      button: true,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: palette.surface,
+                border: Border.all(
+                  color: active ? palette.accent : palette.border,
+                ),
+              ),
+              child: Icon(
+                icon,
+                size: 20,
+                color: active ? palette.accent : palette.text,
+              ),
+            ),
+          ),
+          if (badgeText != null)
+            Positioned(
+              top: -4,
+              right: -2,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(
+                  color: palette.accent,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  badgeText,
+                  style: TextStyle(
+                    color: palette.accent.computeLuminance() > 0.35
+                        ? const Color(0xFF1A1510)
+                        : Colors.white,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _shelfToolIcon({
+    required IconData icon,
+    required String tooltip,
+    required ReaderThemePalette palette,
+    required VoidCallback onTap,
+    bool active = false,
+  }) =>
+      IconButton(
+        tooltip: tooltip,
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+        padding: const EdgeInsets.all(5),
+        style: IconButton.styleFrom(
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          minimumSize: const Size(30, 30),
+          backgroundColor: active
+              ? palette.accent.withValues(alpha: 0.22)
+              : palette.surface,
+          side: BorderSide(color: active ? palette.accent : palette.border),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+        ),
+        icon: Icon(
+          icon,
+          size: 16,
+          color: active ? palette.accent : palette.mutedText,
+        ),
+        onPressed: onTap,
+      );
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
@@ -593,111 +547,51 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
     final entries = _buildShelfEntries();
     final recent = c.mostRecentNovel;
+    final updatesCount = c.unreadUpdatesCount;
 
     return Scaffold(
       body: SafeArea(
         child: CustomScrollView(
           slivers: [
-            // Editorial header
+            // Reference-style Header
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 14, 8),
+                padding: const EdgeInsets.fromLTRB(20, 10, 18, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // Top circular utility row (Lamp, Search, Notifications)
                     Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        Text(
-                          'NOVELREADER-R · ${c.activeNovels.length} TITLES',
-                          style: TextStyle(
-                            color: palette.mutedText,
-                            fontSize: 10.5,
-                            fontFamily: 'monospace',
-                            letterSpacing: 1.4,
-                          ),
-                        ),
-                        const Spacer(),
-                        if (c.settings.showReadingLamp)
-                          Semantics(
-                            label: c.isLampLitToday
-                                ? 'Reading lamp lit today'
+                        if (c.settings.showReadingLamp) ...[
+                          _circleAction(
+                            icon: c.isLampLitToday
+                                ? Icons.light_mode_rounded
+                                : Icons.light_mode_outlined,
+                            tooltip: c.isLampLitToday
+                                ? 'Lamp lit today'
                                 : 'Light daily reading lamp',
-                            button: true,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(20),
-                              onTap: () {
-                                c.lightReadingLamp();
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Daily reading lamp lit.'),
-                                    duration: Duration(seconds: 2),
-                                  ),
-                                );
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 5,
+                            palette: palette,
+                            active: c.isLampLitToday,
+                            onTap: () {
+                              c.lightReadingLamp();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Daily reading lamp lit.'),
+                                  duration: Duration(seconds: 2),
                                 ),
-                                decoration: BoxDecoration(
-                                  color: c.isLampLitToday
-                                      ? palette.accent.withValues(alpha: 0.2)
-                                      : palette.surface,
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                    color: c.isLampLitToday
-                                        ? palette.accent
-                                        : palette.border,
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      c.isLampLitToday
-                                          ? Icons.light_mode
-                                          : Icons.light_mode_outlined,
-                                      size: 14,
-                                      color: c.isLampLitToday
-                                          ? palette.accent
-                                          : palette.mutedText,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      c.isLampLitToday ? 'Lamp lit' : 'Lamp',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: c.isLampLitToday
-                                            ? palette.accent
-                                            : palette.mutedText,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                              );
+                            },
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'Your shelf',
-                            style: TextStyle(
-                              fontFamily: 'serif',
-                              fontSize: 30,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: -0.5,
-                            ),
-                          ),
-                        ),
-                        IconButton(
+                          const SizedBox(width: 8),
+                        ],
+                        _circleAction(
+                          icon: _searching ? Icons.close : Icons.search_rounded,
                           tooltip: 'Search library',
-                          icon: Icon(_searching ? Icons.close : Icons.search),
-                          onPressed: () {
+                          palette: palette,
+                          active: _searching,
+                          onTap: () {
                             setState(() {
                               _searching = !_searching;
                               if (!_searching) {
@@ -707,97 +601,119 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             });
                           },
                         ),
-                        IconButton(
-                          tooltip: 'Pick for me',
-                          icon: const Icon(Icons.casino_outlined),
-                          onPressed: () {
-                            final picked = c.pickRandomNovel();
-                            if (picked != null) _openNovel(picked);
-                          },
+                        const SizedBox(width: 8),
+                        _circleAction(
+                          icon: Icons.notifications_none_rounded,
+                          tooltip: 'Chapter updates',
+                          palette: palette,
+                          badgeText: updatesCount > 0 ? '$updatesCount' : null,
+                          onTap: _showNotificationsSheet,
                         ),
-                        PopupMenuButton<String>(
-                          tooltip: 'Shelf options',
-                          onSelected: (value) {
-                            switch (value) {
-                              case 'arrange':
-                                _showArrangeSheet();
-                              case 'series':
-                                final grouped = c.autoDetectSeries();
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      grouped == 0
-                                          ? 'No new multi-volume patterns found.'
-                                          : 'Grouped $grouped books into series.',
-                                    ),
-                                  ),
-                                );
-                              case 'select':
-                                setState(() {
-                                  _multiSelect = !_multiSelect;
-                                  _selectedIds.clear();
-                                });
-                              case 'history':
-                                _showHistorySheet();
-                              case 'sort_recent':
-                                setState(() => _sort = ShelfSort.recent);
-                              case 'sort_title':
-                                setState(() => _sort = ShelfSort.title);
-                              case 'sort_progress':
-                                setState(() => _sort = ShelfSort.progress);
-                              case 'sort_custom':
-                                setState(() => _sort = ShelfSort.custom);
-                            }
-                          },
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(
-                              value: 'select',
-                              child: Text('Select multiple'),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    // Sub-header row: Library · N titles + History/Sort
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Library · ${c.activeNovels.length} titles',
+                            style: TextStyle(
+                              color: palette.mutedText,
+                              fontFamily: 'monospace',
+                              fontSize: 12,
+                              letterSpacing: 0.4,
                             ),
-                            PopupMenuItem(
-                              value: 'arrange',
-                              child: Text('Arrange shelf order'),
-                            ),
-                            PopupMenuItem(
-                              value: 'series',
-                              child: Text('Find series'),
-                            ),
-                            PopupMenuItem(
-                              value: 'history',
-                              child: Text('Reading history'),
-                            ),
-                            PopupMenuDivider(),
-                            PopupMenuItem(
-                              value: 'sort_custom',
-                              child: Text('Sort: Manual order'),
-                            ),
-                            PopupMenuItem(
-                              value: 'sort_recent',
-                              child: Text('Sort: Recent'),
-                            ),
-                            PopupMenuItem(
-                              value: 'sort_title',
-                              child: Text('Sort: Title'),
-                            ),
-                            PopupMenuItem(
-                              value: 'sort_progress',
-                              child: Text('Sort: Progress'),
-                            ),
+                          ),
+                        ),
+                        _shelfToolIcon(
+                          icon: Icons.history_rounded,
+                          tooltip: 'Reading history',
+                          palette: palette,
+                          onTap: _showHistorySheet,
+                        ),
+                        const SizedBox(width: 6),
+                        PopupMenuButton<ShelfSort>(
+                          tooltip: 'Sort shelf',
+                          onSelected: (v) => setState(() => _sort = v),
+                          itemBuilder: (_) => [
+                            for (final s in ShelfSort.values)
+                              PopupMenuItem(value: s, child: Text(s.label)),
                           ],
+                          child: Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: palette.surface,
+                              borderRadius: BorderRadius.circular(9),
+                              border: Border.all(color: palette.border),
+                            ),
+                            child: Icon(
+                              Icons.sort_rounded,
+                              size: 16,
+                              color: palette.mutedText,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    // "Continue reading" serif + italic accent title
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          'Continue ',
+                          style: TextStyle(
+                            color: palette.text,
+                            fontFamily: 'serif',
+                            fontFamilyFallback: const [
+                              'Liberation Serif',
+                              'DejaVu Serif',
+                              'Noto Serif',
+                              'Georgia',
+                              'Times New Roman',
+                            ],
+                            fontSize: 33,
+                            fontWeight: FontWeight.w500,
+                            letterSpacing: -0.5,
+                          ),
+                        ),
+                        Text(
+                          'reading',
+                          style: TextStyle(
+                            color: palette.accent,
+                            fontFamily: 'serif',
+                            fontFamilyFallback: const [
+                              'Liberation Serif',
+                              'DejaVu Serif',
+                              'Noto Serif',
+                              'Georgia',
+                              'Times New Roman',
+                            ],
+                            fontSize: 33,
+                            fontWeight: FontWeight.w500,
+                            fontStyle: FontStyle.italic,
+                            letterSpacing: -0.5,
+                          ),
                         ),
                       ],
                     ),
                     if (_searching)
                       Padding(
-                        padding: const EdgeInsets.only(top: 8, bottom: 4, right: 6),
+                        padding: const EdgeInsets.only(top: 12),
                         child: TextField(
                           controller: _searchController,
                           autofocus: true,
                           onChanged: (v) => setState(() => _query = v),
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                             hintText: 'Search titles, authors, tags, or chapter text...',
-                            prefixIcon: Icon(Icons.search),
-                            border: OutlineInputBorder(),
+                            prefixIcon: const Icon(Icons.search),
+                            filled: true,
+                            fillColor: palette.surface,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                             isDense: true,
                           ),
                         ),
@@ -807,12 +723,119 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ),
             ),
 
+            // Source switcher icon + All pill + Category count pills with warm dot
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 40,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  children: [
+                    PopupMenuButton<ShelfFilter>(
+                      tooltip: 'Filter by type',
+                      onSelected: (f) => setState(() {
+                        _filter = f;
+                        _categoryFilter = null;
+                      }),
+                      itemBuilder: (_) => [
+                        for (final f in ShelfFilter.values)
+                          PopupMenuItem(
+                            value: f,
+                            child: Row(
+                              children: [
+                                if (_filter == f && _categoryFilter == null)
+                                  Icon(Icons.check, size: 16, color: palette.accent)
+                                else
+                                  const SizedBox(width: 16),
+                                const SizedBox(width: 8),
+                                Text(f.label),
+                              ],
+                            ),
+                          ),
+                      ],
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(
+                          color: palette.surface,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: palette.border),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.auto_stories_outlined,
+                                size: 16, color: palette.text),
+                            const SizedBox(width: 2),
+                            Icon(Icons.unfold_more,
+                                size: 14, color: palette.mutedText),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(width: 1, height: 22, color: palette.border, margin: const EdgeInsets.symmetric(vertical: 9)),
+                    const SizedBox(width: 8),
+                    _categoryPill(
+                      label: 'All',
+                      selected: _categoryFilter == null && _filter == ShelfFilter.all,
+                      palette: palette,
+                      onTap: () => setState(() {
+                        _categoryFilter = null;
+                        _filter = ShelfFilter.all;
+                      }),
+                    ),
+                    if (_filter != ShelfFilter.all && _categoryFilter == null) ...[
+                      const SizedBox(width: 8),
+                      _categoryPill(
+                        label: _filter.label,
+                        selected: true,
+                        palette: palette,
+                        dot: true,
+                        onTap: () => setState(() => _filter = ShelfFilter.all),
+                      ),
+                    ],
+                    for (final cat in c.categories.where((x) => !x.isHidden)) ...[
+                      const SizedBox(width: 8),
+                      _categoryPill(
+                        label: cat.name,
+                        count: c.activeNovels
+                            .where((n) => n.categoryId == cat.id)
+                            .length,
+                        dot: true,
+                        selected: _categoryFilter == cat.id,
+                        palette: palette,
+                        onTap: () => setState(() {
+                          _categoryFilter =
+                              _categoryFilter == cat.id ? null : cat.id;
+                        }),
+                      ),
+                    ],
+                    const SizedBox(width: 8),
+                    _categoryPill(
+                      label: 'Books',
+                      count: c.activeNovels
+                          .where((n) => n.sourceKind != SourceKind.webNovel)
+                          .length,
+                      selected: _filter == ShelfFilter.books && _categoryFilter == null,
+                      palette: palette,
+                      onTap: () => setState(() {
+                        _categoryFilter = null;
+                        _filter = _filter == ShelfFilter.books
+                            ? ShelfFilter.all
+                            : ShelfFilter.books;
+                      }),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
             // Multi-select batch toolbar
             if (_multiSelect)
               SliverToBoxAdapter(
                 child: Container(
-                  margin: const EdgeInsets.fromLTRB(20, 4, 20, 10),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  margin: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
                     color: palette.surfaceElevated,
                     borderRadius: BorderRadius.circular(12),
@@ -847,79 +870,138 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ),
               ),
 
-            // Featured "Picking up where you left off" card
+            // Featured "PICKING UP WHERE YOU LEFT OFF" hero card
             if (recent != null && !_searching)
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(18),
                     onTap: () => _openReader(recent),
                     child: Container(
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
                         color: palette.surface,
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(18),
                         border: Border.all(color: palette.border),
                       ),
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          BookCover(novel: recent, width: 72, height: 104),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'PICKING UP WHERE YOU LEFT OFF',
-                                  style: TextStyle(
-                                    color: palette.accent,
-                                    fontSize: 9.5,
-                                    fontFamily: 'monospace',
-                                    letterSpacing: 1.1,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  recent.displayTitle,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontFamily: 'serif',
-                                    fontSize: 19,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Ch. ${recent.lastChapterIndex + 1} / ${recent.chapters.length}'
-                                  ' · ${(recent.progress * 100).round()}%',
-                                  style: TextStyle(
-                                    color: palette.mutedText,
-                                    fontSize: 12.5,
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                Wrap(
-                                  spacing: 8,
+                          Text(
+                            'PICKING UP WHERE YOU LEFT OFF',
+                            style: TextStyle(
+                              color: palette.mutedText,
+                              fontFamily: 'monospace',
+                              fontSize: 10.5,
+                              letterSpacing: 1.5,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              BookCover(
+                                novel: recent,
+                                width: 88,
+                                height: 128,
+                                showProgress: false,
+                              ),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
+                                    Text(
+                                      'CH ${recent.lastChapterIndex + 1} / ${recent.chapters.length}',
+                                      style: TextStyle(
+                                        color: palette.accent,
+                                        fontFamily: 'monospace',
+                                        fontSize: 11.5,
+                                        letterSpacing: 0.8,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      recent.displayTitle,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontFamily: 'serif',
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w500,
+                                        height: 1.18,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      recent.author,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: palette.mutedText,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: ClipRRect(
+                                            borderRadius:
+                                                BorderRadius.circular(4),
+                                            child: LinearProgressIndicator(
+                                              value: recent.progress,
+                                              minHeight: 3.5,
+                                              backgroundColor: palette.border,
+                                              valueColor:
+                                                  AlwaysStoppedAnimation<Color>(
+                                                palette.accent,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          '${(recent.progress * 100).round()}%',
+                                          style: TextStyle(
+                                            color: palette.mutedText,
+                                            fontFamily: 'monospace',
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 12),
                                     FilledButton.icon(
                                       onPressed: () => _openReader(recent),
-                                      icon: const Icon(Icons.menu_book, size: 16),
-                                      label: const Text('Resume reading'),
                                       style: FilledButton.styleFrom(
+                                        backgroundColor: palette.accent,
+                                        foregroundColor:
+                                            palette.accent.computeLuminance() >
+                                                    0.35
+                                                ? const Color(0xFF1A1510)
+                                                : Colors.white,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
                                         padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                          vertical: 8,
+                                          horizontal: 16,
+                                          vertical: 9,
                                         ),
                                         visualDensity: VisualDensity.compact,
                                       ),
+                                      icon: const Icon(
+                                        Icons.play_arrow_rounded,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Resume reading'),
                                     ),
                                   ],
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -928,46 +1010,91 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ),
               ),
 
-            // Filter chips + custom categories
+            // "YOUR SHELF" toolbar row + 3-way view mode toggle
             SliverToBoxAdapter(
-              child: SizedBox(
-                height: 42,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                child: Row(
                   children: [
-                    for (final f in ShelfFilter.values)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(f.label),
-                          selected: _categoryFilter == null && _filter == f,
-                          onSelected: (_) => setState(() {
-                            _filter = f;
-                            _categoryFilter = null;
-                          }),
-                        ),
+                    Text(
+                      'YOUR SHELF',
+                      style: TextStyle(
+                        color: palette.mutedText,
+                        fontFamily: 'monospace',
+                        fontSize: 11,
+                        letterSpacing: 1.4,
                       ),
-                    for (final cat in c.categories.where((x) => !x.isHidden))
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(cat.name),
-                          selected: _categoryFilter == cat.id,
-                          onSelected: (_) => setState(() {
-                            _categoryFilter =
-                                _categoryFilter == cat.id ? null : cat.id;
-                          }),
-                        ),
+                    ),
+                    const Spacer(),
+                    _shelfToolIcon(
+                      icon: Icons.casino_outlined,
+                      tooltip: 'Pick for me',
+                      palette: palette,
+                      onTap: () {
+                        final picked = c.pickRandomNovel();
+                        if (picked != null) _openNovel(picked);
+                      },
+                    ),
+                    const SizedBox(width: 5),
+                    _shelfToolIcon(
+                      icon: Icons.open_with_rounded,
+                      tooltip: 'Arrange shelf order',
+                      palette: palette,
+                      onTap: _showArrangeSheet,
+                    ),
+                    const SizedBox(width: 5),
+                    _shelfToolIcon(
+                      icon: Icons.checklist_rounded,
+                      tooltip: 'Select multiple',
+                      palette: palette,
+                      active: _multiSelect,
+                      onTap: () => setState(() {
+                        _multiSelect = !_multiSelect;
+                        _selectedIds.clear();
+                      }),
+                    ),
+                    const SizedBox(width: 5),
+                    _shelfToolIcon(
+                      icon: Icons.auto_awesome_mosaic_outlined,
+                      tooltip: 'Find series',
+                      palette: palette,
+                      onTap: () {
+                        final grouped = c.autoDetectSeries();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              grouped == 0
+                                  ? 'No new multi-volume patterns found.'
+                                  : 'Grouped $grouped books into series.',
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                    // 3-way segmented view switcher (Grid / List / Compact)
+                    Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: palette.border),
                       ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _viewBtn(ShelfViewMode.grid, Icons.grid_view_rounded, palette),
+                          _viewBtn(ShelfViewMode.list, Icons.view_list_rounded, palette),
+                          _viewBtn(ShelfViewMode.compact, Icons.view_headline_rounded, palette),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
 
-            const SliverToBoxAdapter(child: SizedBox(height: 16)),
-
-            // Shelf Grid
+            // Shelf Content
             if (entries.isEmpty)
               const SliverToBoxAdapter(
                 child: Padding(
@@ -980,120 +1107,294 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   ),
                 ),
               )
-            else
+            else if (_viewMode == ShelfViewMode.grid)
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 170),
                 sliver: SliverGrid(
                   gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 156,
-                    mainAxisSpacing: 18,
-                    crossAxisSpacing: 14,
-                    childAspectRatio: 0.56,
+                    maxCrossAxisExtent: 148,
+                    mainAxisSpacing: 16,
+                    crossAxisSpacing: 12,
+                    childAspectRatio: 0.57,
                   ),
                   delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      final entry = entries[index];
-                      final novel = entry.primary;
-                      final isSelected = _selectedIds.contains(novel.id);
-                      return InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onLongPress: () {
-                          setState(() {
-                            _multiSelect = true;
-                            _selectedIds.add(novel.id);
-                          });
-                        },
-                        onTap: () {
-                          if (_multiSelect) {
-                            setState(() {
-                              if (isSelected) {
-                                _selectedIds.remove(novel.id);
-                              } else {
-                                _selectedIds.add(novel.id);
-                              }
-                            });
-                          } else if (entry.volumes.length > 1) {
-                            _showSeriesSheet(entry.volumes);
-                          } else {
-                            _openNovel(novel);
-                          }
-                        },
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  Center(
-                                    child: BookCover(
-                                      novel: novel,
-                                      width: 128,
-                                      height: 184,
-                                      seriesCount: entry.volumes.length,
-                                    ),
-                                  ),
-                                  if (_multiSelect)
-                                    Positioned(
-                                      top: 6,
-                                      left: 6,
-                                      child: Icon(
-                                        isSelected
-                                            ? Icons.check_circle
-                                            : Icons.radio_button_unchecked,
-                                        color: palette.accent,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              entry.volumes.length > 1
-                                  ? (novel.seriesTitle ?? novel.displayTitle)
-                                  : novel.displayTitle,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              textDirection: novel.rtl
-                                  ? TextDirection.rtl
-                                  : TextDirection.ltr,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                height: 1.2,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              entry.volumes.length > 1
-                                  ? '${entry.volumes.length} volumes'
-                                  : '${novel.readChaptersCount}/${novel.chapters.length} ch · ${(novel.progress * 100).round()}%',
-                              style: TextStyle(
-                                color: palette.mutedText,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
+                    (context, index) =>
+                        _gridTile(entries[index], palette),
                     childCount: entries.length,
                   ),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 170),
+                sliver: SliverList.builder(
+                  itemCount: entries.length,
+                  itemBuilder: (_, i) => _listTile(entries[i], palette),
                 ),
               ),
           ],
         ),
       ),
-      floatingActionButton: Padding(
-        padding: const EdgeInsets.only(bottom: 74),
-        child: FloatingActionButton(
-          tooltip: 'Import web novel or book',
-          backgroundColor: palette.accent,
-          foregroundColor:
-              palette.accent.computeLuminance() > 0.5 ? Colors.black : Colors.white,
-          onPressed: _showAddImportSheet,
-          child: const Icon(Icons.add),
+    );
+  }
+
+  Widget _categoryPill({
+    required String label,
+    int? count,
+    bool dot = false,
+    required bool selected,
+    required ReaderThemePalette palette,
+    required VoidCallback onTap,
+  }) =>
+      InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected
+                ? palette.accent.withValues(alpha: palette.isDark ? 0.16 : 0.2)
+                : palette.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: selected ? palette.accent : palette.border,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (dot) ...[
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: palette.accent,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  color: selected
+                      ? (palette.isDark ? palette.accent : palette.text)
+                      : palette.text,
+                  fontSize: 12.5,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+              if (count != null) ...[
+                const SizedBox(width: 6),
+                Text(
+                  '$count',
+                  style: TextStyle(
+                    color: palette.mutedText,
+                    fontFamily: 'monospace',
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
+      );
+
+  Widget _viewBtn(
+    ShelfViewMode mode,
+    IconData icon,
+    ReaderThemePalette palette,
+  ) {
+    final selected = _viewMode == mode;
+    return InkWell(
+      borderRadius: BorderRadius.circular(7),
+      onTap: () => setState(() => _viewMode = mode),
+      child: Container(
+        padding: const EdgeInsets.all(5),
+        decoration: BoxDecoration(
+          color: selected ? palette.surfaceElevated : Colors.transparent,
+          borderRadius: BorderRadius.circular(7),
+        ),
+        child: Icon(
+          icon,
+          size: 16,
+          color: selected ? palette.text : palette.mutedText,
+        ),
+      ),
+    );
+  }
+
+  Widget _gridTile(_ShelfEntry entry, ReaderThemePalette palette) {
+    final novel = entry.primary;
+    final isSelected = _selectedIds.contains(novel.id);
+    final unread = (novel.chapters.length - novel.readChaptersCount).clamp(0, 999);
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onLongPress: () => setState(() {
+        _multiSelect = true;
+        _selectedIds.add(novel.id);
+      }),
+      onTap: () {
+        if (_multiSelect) {
+          setState(() {
+            if (isSelected) {
+              _selectedIds.remove(novel.id);
+            } else {
+              _selectedIds.add(novel.id);
+            }
+          });
+        } else if (entry.volumes.length > 1) {
+          _showSeriesSheet(entry.volumes);
+        } else {
+          _openNovel(novel);
+        }
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Center(
+                  child: BookCover(
+                    novel: novel,
+                    width: 124,
+                    height: 178,
+                    seriesCount: entry.volumes.length,
+                    showBadge: !(unread > 0 &&
+                            novel.sourceKind == SourceKind.webNovel) &&
+                        novel.status != ReadingStatus.completed &&
+                        (entry.volumes.length > 1 ||
+                            novel.sourceFormat != 'WEB'),
+                  ),
+                ),
+                // Top-right unread amber badge matching reference screenshot
+                if (unread > 0 && novel.sourceKind == SourceKind.webNovel)
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.accent,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '$unread',
+                        style: TextStyle(
+                          color: palette.accent.computeLuminance() > 0.35
+                              ? const Color(0xFF1A1510)
+                              : Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  )
+                else if (novel.status == ReadingStatus.completed)
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Text(
+                        'Full',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                if (_multiSelect)
+                  Positioned(
+                    top: 6,
+                    left: 6,
+                    child: Icon(
+                      isSelected
+                          ? Icons.check_circle
+                          : Icons.radio_button_unchecked,
+                      color: palette.accent,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            entry.volumes.length > 1
+                ? (novel.seriesTitle ?? novel.displayTitle)
+                : novel.displayTitle,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textDirection: novel.rtl ? TextDirection.rtl : TextDirection.ltr,
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              height: 1.18,
+            ),
+          ),
+          Text(
+            entry.volumes.length > 1
+                ? '${entry.volumes.length} volumes'
+                : '${novel.lastChapterIndex + 1}/${novel.chapters.length}',
+            style: TextStyle(
+              color: palette.mutedText,
+              fontFamily: 'monospace',
+              fontSize: 10.5,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _listTile(_ShelfEntry entry, ReaderThemePalette palette) {
+    final novel = entry.primary;
+    final compact = _viewMode == ShelfViewMode.compact;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: ListTile(
+        dense: compact,
+        leading: compact
+            ? null
+            : BookCover(
+                novel: novel,
+                width: 40,
+                height: 56,
+                showBadge: false,
+                showProgress: false,
+              ),
+        title: Text(
+          entry.volumes.length > 1
+              ? '${novel.seriesTitle ?? novel.displayTitle} (${entry.volumes.length} vol)'
+              : novel.displayTitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        subtitle: Text(
+          '${novel.author} · Ch. ${novel.lastChapterIndex + 1}/${novel.chapters.length} · ${(novel.progress * 100).round()}%',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => entry.volumes.length > 1
+            ? _showSeriesSheet(entry.volumes)
+            : _openNovel(novel),
       ),
     );
   }

@@ -128,9 +128,11 @@ class ReaderThemePalette {
     final colorScheme = ColorScheme(
       brightness: brightness,
       primary: accent,
-      onPrimary: accent.computeLuminance() > 0.5 ? Colors.black : Colors.white,
+      onPrimary:
+          accent.computeLuminance() > 0.35 ? const Color(0xFF1A1510) : Colors.white,
       secondary: accent,
-      onSecondary: accent.computeLuminance() > 0.5 ? Colors.black : Colors.white,
+      onSecondary:
+          accent.computeLuminance() > 0.35 ? const Color(0xFF1A1510) : Colors.white,
       secondaryContainer: accent.withValues(alpha: isDark ? 0.28 : 0.22),
       onSecondaryContainer: text,
       error: isEink ? Colors.black : const Color(0xFFCF6679),

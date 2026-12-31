@@ -56,6 +56,8 @@ class DailyStat {
 class ReadingActivity {
   const ReadingActivity({
     this.daily = const {},
+    this.hourlySeconds = const {},
+    this.novelSeconds = const {},
     this.vocabReviews = 0,
     this.speedReadSessions = 0,
     this.backupsCreated = 0,
@@ -64,6 +66,10 @@ class ReadingActivity {
   });
 
   final Map<String, DailyStat> daily;
+  /// Maps hour-of-day (0..23) to reading/listening seconds on this device.
+  final Map<int, int> hourlySeconds;
+  /// Maps novelId to cumulative reading/listening seconds.
+  final Map<String, int> novelSeconds;
   final int vocabReviews;
   final int speedReadSessions;
   final int backupsCreated;
@@ -83,6 +89,8 @@ class ReadingActivity {
 
   ReadingActivity copyWith({
     Map<String, DailyStat>? daily,
+    Map<int, int>? hourlySeconds,
+    Map<String, int>? novelSeconds,
     int? vocabReviews,
     int? speedReadSessions,
     int? backupsCreated,
@@ -91,6 +99,8 @@ class ReadingActivity {
   }) =>
       ReadingActivity(
         daily: daily ?? this.daily,
+        hourlySeconds: hourlySeconds ?? this.hourlySeconds,
+        novelSeconds: novelSeconds ?? this.novelSeconds,
         vocabReviews: vocabReviews ?? this.vocabReviews,
         speedReadSessions: speedReadSessions ?? this.speedReadSessions,
         backupsCreated: backupsCreated ?? this.backupsCreated,
@@ -100,6 +110,8 @@ class ReadingActivity {
 
   Map<String, dynamic> toJson() => {
         'daily': daily.map((k, v) => MapEntry(k, v.toJson())),
+        'hourlySeconds': hourlySeconds.map((k, v) => MapEntry(k.toString(), v)),
+        'novelSeconds': novelSeconds,
         'vocabReviews': vocabReviews,
         'speedReadSessions': speedReadSessions,
         'backupsCreated': backupsCreated,
@@ -109,6 +121,18 @@ class ReadingActivity {
 
   factory ReadingActivity.fromJson(Map<String, dynamic> json) {
     final rawDaily = (json['daily'] as Map<String, dynamic>?) ?? {};
+    final rawHourly = (json['hourlySeconds'] as Map<String, dynamic>?) ?? {};
+    final hourly = <int, int>{};
+    for (final entry in rawHourly.entries) {
+      final h = int.tryParse(entry.key);
+      if (h != null && h >= 0 && h < 24 && entry.value is num) {
+        hourly[h] = (entry.value as num).toInt();
+      }
+    }
+    final rawNovelSec = (json['novelSeconds'] as Map<String, dynamic>?) ?? {};
+    final novelSec = rawNovelSec.map(
+      (k, v) => MapEntry(k, (v as num?)?.toInt() ?? 0),
+    );
     return ReadingActivity(
       daily: rawDaily.map(
         (k, v) => MapEntry(
@@ -116,6 +140,8 @@ class ReadingActivity {
           DailyStat.fromJson(Map<String, dynamic>.from(v as Map)),
         ),
       ),
+      hourlySeconds: hourly,
+      novelSeconds: novelSec,
       vocabReviews: (json['vocabReviews'] as num?)?.toInt() ?? 0,
       speedReadSessions: (json['speedReadSessions'] as num?)?.toInt() ?? 0,
       backupsCreated: (json['backupsCreated'] as num?)?.toInt() ?? 0,

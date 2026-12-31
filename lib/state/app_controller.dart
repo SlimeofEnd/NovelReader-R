@@ -7,6 +7,7 @@ import '../models/annotations.dart';
 import '../models/backup.dart';
 import '../models/novel.dart';
 import '../models/settings.dart';
+import '../models/source_item.dart';
 import '../models/stats.dart';
 import '../services/backup_service.dart';
 import '../services/dictionary_service.dart';
@@ -64,6 +65,7 @@ class AppController extends ChangeNotifier {
   List<TermRule> _termRules = [];
   List<GlossaryEntry> _glossary = [];
   List<VocabCard> _vocab = [];
+  List<SourceDirectoryItem> _sources = [];
   ReadingActivity _activity = const ReadingActivity();
   ReaderSettings _settings = const ReaderSettings();
 
@@ -106,6 +108,9 @@ class AppController extends ChangeNotifier {
   List<TermRule> get termRules => List.unmodifiable(_termRules);
   List<GlossaryEntry> get glossary => List.unmodifiable(_glossary);
   List<VocabCard> get vocab => List.unmodifiable(_vocab);
+  List<SourceDirectoryItem> get sources => List.unmodifiable(_sources);
+  int get unreadUpdatesCount =>
+      activeNovels.where((n) => n.hasNewChapters).length;
   ReadingActivity get activity => _activity;
   ReaderSettings get settings => _settings;
 
@@ -153,6 +158,9 @@ class AppController extends ChangeNotifier {
         _termRules = List<TermRule>.from(backup.termRules);
         _glossary = List<GlossaryEntry>.from(backup.glossary);
         _vocab = List<VocabCard>.from(backup.vocab);
+        _sources = backup.sources.isNotEmpty
+            ? List<SourceDirectoryItem>.from(backup.sources)
+            : SampleData.sources();
         _activity = backup.activity;
         _settings = backup.settings ?? const ReaderSettings();
       } catch (_) {
@@ -173,6 +181,7 @@ class AppController extends ChangeNotifier {
     _termRules = SampleData.termRules();
     _glossary = SampleData.glossary();
     _vocab = SampleData.vocab();
+    _sources = SampleData.sources();
     _activity = SampleData.activity();
     _settings = const ReaderSettings();
   }
@@ -189,6 +198,7 @@ class AppController extends ChangeNotifier {
       termRules: _termRules,
       glossary: _glossary,
       vocab: _vocab,
+      sources: _sources,
       activity: _activity,
       settings: _settings,
     );
@@ -488,6 +498,7 @@ class AppController extends ChangeNotifier {
     );
     if (isRead && !wasRead) {
       recordReadingDelta(
+        novelId: novelId,
         secondsRead: max(60, ch.estimatedMinutes() * 30),
         wordsRead: ch.wordCount,
         chaptersCompleted: 1,
@@ -496,13 +507,15 @@ class AppController extends ChangeNotifier {
   }
 
   void recordReadingDelta({
+    String? novelId,
     int secondsRead = 0,
     int secondsListened = 0,
     int wordsRead = 0,
     int chaptersCompleted = 0,
     bool speedReadSession = false,
   }) {
-    final today = GamificationService.dateKey(DateTime.now());
+    final now = DateTime.now();
+    final today = GamificationService.dateKey(now);
     final daily = Map<String, DailyStat>.from(_activity.daily);
     final existing = daily[today] ?? DailyStat(dateKey: today);
     daily[today] = existing.copyWith(
@@ -512,12 +525,73 @@ class AppController extends ChangeNotifier {
       chaptersCompleted: existing.chaptersCompleted + chaptersCompleted,
       lampLit: existing.lampLit || secondsRead >= 60 || secondsListened >= 60,
     );
+    final deltaSecs = secondsRead + secondsListened;
+    final hourly = Map<int, int>.from(_activity.hourlySeconds);
+    if (deltaSecs > 0) {
+      hourly[now.hour] = (hourly[now.hour] ?? 0) + deltaSecs;
+    }
+    final perNovel = Map<String, int>.from(_activity.novelSeconds);
+    if (novelId != null && deltaSecs > 0) {
+      perNovel[novelId] = (perNovel[novelId] ?? 0) + deltaSecs;
+    }
     _activity = _activity.copyWith(
       daily: daily,
+      hourlySeconds: hourly,
+      novelSeconds: perNovel,
       speedReadSessions:
           _activity.speedReadSessions + (speedReadSession ? 1 : 0),
     );
     _commit();
+  }
+
+  // --- Discover Sources Directory ---
+
+  void toggleSourceFavorite(String sourceId) {
+    _sources = _sources
+        .map((s) => s.id == sourceId ? s.copyWith(isFavorite: !s.isFavorite) : s)
+        .toList();
+    _commit();
+  }
+
+  void addCustomSource({
+    required String name,
+    required String baseUrl,
+    int badgeColorValue = 0xFF3E4C59,
+  }) {
+    final cleanName = name.trim();
+    final cleanUrl = baseUrl.trim();
+    if (cleanName.isEmpty || cleanUrl.isEmpty) return;
+    final uri = Uri.tryParse(cleanUrl);
+    final domain = (uri != null && uri.host.isNotEmpty) ? uri.host : cleanUrl;
+    final item = SourceDirectoryItem(
+      id: 'src-custom-${DateTime.now().microsecondsSinceEpoch}',
+      name: cleanName,
+      domain: domain,
+      baseUrl: cleanUrl,
+      badgeColorValue: badgeColorValue,
+      iconLetter: cleanName.substring(0, 1).toUpperCase(),
+      isCustom: true,
+    );
+    _sources = [..._sources, item];
+    _commit();
+  }
+
+  void deleteCustomSource(String sourceId) {
+    _sources = _sources.where((s) => s.id != sourceId).toList();
+    _commit();
+  }
+
+  int checkAllWebUpdates() {
+    var updated = 0;
+    for (final n in activeNovels) {
+      if (n.sourceKind == SourceKind.webNovel) {
+        final before = n.chapters.length;
+        checkUpdatesForNovel(n.id);
+        final after = novelById(n.id)?.chapters.length ?? before;
+        if (after > before) updated += (after - before);
+      }
+    }
+    return updated;
   }
 
   // --- Text Processing, Term Replacement & Translation ---

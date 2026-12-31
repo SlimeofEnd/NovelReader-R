@@ -35,11 +35,12 @@ enum ReaderFontOption {
 
 enum AppTabId {
   library('Library'),
+  discover('Discover'),
+  stats('Stats'),
+  settings('Settings'),
   notebook('Notebook'),
   vocab('Vocab'),
-  stats('Stats'),
-  audio('Listen'),
-  settings('Settings');
+  audio('Listen');
 
   const AppTabId(this.label);
   final String label;
@@ -99,12 +100,17 @@ class ReaderSettings {
     this.floatingTabBar = true,
     this.visibleTabs = const [
       AppTabId.library,
-      AppTabId.notebook,
+      AppTabId.discover,
       AppTabId.stats,
       AppTabId.settings,
     ],
     this.startupCategoryId,
-    this.appLanguage = 'en',
+    this.appLanguage = 'System default',
+    this.readerDisplayName = 'Local Reader',
+    this.resumeOnLaunch = true,
+    this.wifiOnlyDownloads = true,
+    this.autoDownloadAhead = false,
+    this.notificationsEnabled = true,
   });
 
   final ReaderThemePreset themePreset;
@@ -149,6 +155,11 @@ class ReaderSettings {
   final List<AppTabId> visibleTabs;
   final String? startupCategoryId;
   final String appLanguage;
+  final String readerDisplayName;
+  final bool resumeOnLaunch;
+  final bool wifiOnlyDownloads;
+  final bool autoDownloadAhead;
+  final bool notificationsEnabled;
 
   ReaderSettings copyWith({
     ReaderThemePreset? themePreset,
@@ -194,12 +205,17 @@ class ReaderSettings {
     String? startupCategoryId,
     bool clearStartupCategory = false,
     String? appLanguage,
+    String? readerDisplayName,
+    bool? resumeOnLaunch,
+    bool? wifiOnlyDownloads,
+    bool? autoDownloadAhead,
+    bool? notificationsEnabled,
   }) {
     final nextTabs = visibleTabs ?? this.visibleTabs;
     final clampedTabs = nextTabs.length < 4
         ? const [
             AppTabId.library,
-            AppTabId.notebook,
+            AppTabId.discover,
             AppTabId.stats,
             AppTabId.settings,
           ]
@@ -252,6 +268,11 @@ class ReaderSettings {
           ? null
           : (startupCategoryId ?? this.startupCategoryId),
       appLanguage: appLanguage ?? this.appLanguage,
+      readerDisplayName: readerDisplayName ?? this.readerDisplayName,
+      resumeOnLaunch: resumeOnLaunch ?? this.resumeOnLaunch,
+      wifiOnlyDownloads: wifiOnlyDownloads ?? this.wifiOnlyDownloads,
+      autoDownloadAhead: autoDownloadAhead ?? this.autoDownloadAhead,
+      notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
     );
   }
 
@@ -298,6 +319,11 @@ class ReaderSettings {
         'visibleTabs': visibleTabs.map((t) => t.name).toList(),
         'startupCategoryId': startupCategoryId,
         'appLanguage': appLanguage,
+        'readerDisplayName': readerDisplayName,
+        'resumeOnLaunch': resumeOnLaunch,
+        'wifiOnlyDownloads': wifiOnlyDownloads,
+        'autoDownloadAhead': autoDownloadAhead,
+        'notificationsEnabled': notificationsEnabled,
       };
 
   factory ReaderSettings.fromJson(Map<String, dynamic> json) {
@@ -310,7 +336,7 @@ class ReaderSettings {
             .toList() ??
         const [
           AppTabId.library,
-          AppTabId.notebook,
+          AppTabId.discover,
           AppTabId.stats,
           AppTabId.settings,
         ];
@@ -381,12 +407,17 @@ class ReaderSettings {
           ? tabsRaw
           : const [
               AppTabId.library,
-              AppTabId.notebook,
+              AppTabId.discover,
               AppTabId.stats,
               AppTabId.settings,
             ],
       startupCategoryId: json['startupCategoryId'] as String?,
-      appLanguage: json['appLanguage'] as String? ?? 'en',
+      appLanguage: json['appLanguage'] as String? ?? 'System default',
+      readerDisplayName: json['readerDisplayName'] as String? ?? 'Local Reader',
+      resumeOnLaunch: json['resumeOnLaunch'] as bool? ?? true,
+      wifiOnlyDownloads: json['wifiOnlyDownloads'] as bool? ?? true,
+      autoDownloadAhead: json['autoDownloadAhead'] as bool? ?? false,
+      notificationsEnabled: json['notificationsEnabled'] as bool? ?? true,
     );
   }
 }

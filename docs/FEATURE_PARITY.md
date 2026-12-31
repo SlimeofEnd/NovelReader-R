@@ -68,3 +68,8 @@ Status legend:
 | 58 | UI | Customizable floating tab bar (`4`, `5`, or `6` tabs) + Accent color | Verified | Browser QA | Opaque pill bar + symmetric mini-player after QA |
 | 59 | Social | Lamp circles, Community chat, Global Leaderboard | Excluded (Proprietary) | N/A | Requires proprietary central backend |
 | 60 | Monetization | Ads, Coins, Pro/VIP subscriptions, telemetry | Excluded (Proprietary) | N/A | Clean-room app is ad-free & private |
+| 61 | Discover | Sources directory (`Top picks`, search, `CUSTOM` tag, star toggle, Add/Edit custom sources) | Verified | Widget test + Mobile QA (`412×880`) | `discover_screen.dart` |
+| 62 | Library | Top utility circles (`Lamp`, `Search`, `Notifications` badge) + `Grid`/`List`/`Compact` toggle | Verified | Mobile QA (`412×880`) | `library_screen.dart` |
+| 63 | Stats | `Custom` date range, novel filter, 3-way `Chapters`/`Minutes`/`Words` chart, 24h `YOUR RHYTHM`, `GENRES`, `BOOKS IN THIS PERIOD` | Verified | Widget test + Mobile QA (`412×880`) | `stats_screen.dart` + `achievements_screen.dart` |
+| 64 | Settings | Grouped sections (`READING`, `YOUR READING`, `DATA`, `APP`, `COMMUNITY & EXTENSIONS`, `SUPPORT`) + `Resume where I left off` switch | Verified | Widget test + Mobile QA (`412×880`) | Focused modal sheets + clean-room footer |
+| 65 | Shell | Expanded active-pill dock + adjacent circular `+` FAB + circular-cover mini-player with bottom fade scrim | Verified | Widget test + Mobile QA (`412×880`) | `home_shell.dart` |
