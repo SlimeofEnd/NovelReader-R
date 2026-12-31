@@ -834,7 +834,7 @@ class SettingsScreen extends StatelessWidget {
               palette: palette,
               onTap: () {
                 final summary =
-                    'NovelReader-R 1.2.0 · titles=${controller.activeNovels.length} · theme=${s.themePreset.name} · mode=${s.readingMode.name}';
+                    'NovelReader-R 1.2.1 · titles=${controller.activeNovels.length} · theme=${s.themePreset.name} · mode=${s.readingMode.name}';
                 Clipboard.setData(ClipboardData(text: summary));
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Diagnostic summary copied to clipboard.')),
@@ -848,11 +848,11 @@ class SettingsScreen extends StatelessWidget {
               palette: palette,
               onTap: () => _showInfoDialog(
                 context,
-                'What\'s New · v1.2.0 (Clean-Room)',
-                '• Upgraded Discover with Top picks count badge, collapsible language sections (English/EN, Japanese/JA), Custom section, collapsible Hidden N section (hide/unhide in Edit mode), additional public-domain/open-fiction sources, and bottom utility action cards.\n'
-                    '• Added cross-platform pure-Flutter InAppBrowserScreen with pill URL bar (lock, ellipsized URL, shield tooltip, reload), history stack (< / >), favorite source toggle, offline interactive demo:// catalog storefront, and live public HTTP HTML link browsing.\n'
-                    '• Added Add Novel detection bottom sheet (URL + paste + Go, BookCover preview, chapter count, pinned Add to Library CTA, floating snackbar above bottom bar & auto-dismiss on close).\n'
-                    '• Polished Edit-mode spacing, 100px BookCover word wrapping, URL pill spacing, and floating toast placement.',
+                'What\'s New · v1.2.1 (Clean-Room)',
+                '• Real public-HTML entry & TOC extraction adapters (Royal Road, Archive of Our Own, Scribble Hub, Syosetu, Kakuyomu, plus smart chronological generic extractor) with browser-like headers, UTF-8/charset decoding, full named+numeric entity decoding, and anti-bot challenge detection.\n'
+                    '• On-demand chapter fetching with loading/retry UI in ReaderScreen, batch offline downloads (up to 25 pending chapters), real refreshNovelFromSource update checks, Open source page / Mark all read menu items, remote coverUrl rendering with cloth fallback, and UTF-8 .txt imports.\n'
+                    '• Live Add Novel preview on Go, automatic Add to Library detection for multi-chapter TOCs, and polished DISCOVER / Add Custom Source bottom sheet.\n'
+                    '• Fresh installs now start completely empty ("Bring your own books"), and upgrades automatically remove previously bundled sample books while preserving user-added titles.',
               ),
             ),
             _row(
@@ -882,7 +882,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Version 1.2.0 · Clean-Room Edition',
+                    'Version 1.2.1 · Clean-Room Edition',
                     style: TextStyle(
                       fontFamily: 'monospace',
                       fontSize: 11.5,
