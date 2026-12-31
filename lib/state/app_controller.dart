@@ -635,6 +635,26 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// Downloads and parses a remote public-domain EPUB (e.g., from Gutendex or
+  /// Standard Ebooks) into the local offline library.
+  Future<Novel> importEpubFromUrl(
+    String epubUrl, {
+    String? fallbackTitle,
+    String? coverUrl,
+    String? sourceUrl,
+    String? sourceName,
+  }) async {
+    final uri = Uri.parse(epubUrl.trim());
+    final novel = await _webImporter.fetchEpubAsNovel(
+      uri,
+      fallbackTitle: fallbackTitle,
+      coverUrl: coverUrl,
+      sourceUrl: sourceUrl,
+      sourceName: sourceName,
+    );
+    return addImportedNovel(novel);
+  }
+
   // --- Reading Progress & Chapter Read State ---
 
   void saveReadingPosition({

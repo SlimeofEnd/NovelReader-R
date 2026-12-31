@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:http/http.dart' as http;
 
 import '../models/novel.dart';
+import 'epub_parser.dart';
 import 'html_utils.dart';
 
 class ImportResult {
@@ -972,38 +975,102 @@ class KakuyomuAdapter extends GenericHtmlSourceAdapter {
     final now = DateTime.now();
     final novelId = 'kaku-${now.microsecondsSinceEpoch}';
 
-    final chapters = <Chapter>[];
-    final seen = <String>{};
-    for (final m in RegExp(
-      r'''<a[^>]+href=["'](/works/\d+/episodes/\d+)["'][^>]*>([\s\S]*?)</a>''',
+    // Prefer Next.js __NEXT_DATA__ JSON when available for accurate metadata & TOC.
+    String? nextTitle;
+    String? nextAuthor;
+    String? nextSynopsis;
+    final nextChapters = <Chapter>[];
+    final nextMatch = RegExp(
+      r'''<script[^>]+id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)</script>''',
       caseSensitive: false,
-    ).allMatches(html)) {
-      final resolved = HtmlUtils.resolveUrl(uri, m.group(1));
-      final chTitle = HtmlUtils.cleanText(m.group(2) ?? '');
-      if (resolved == null || chTitle.isEmpty || !seen.add(resolved)) continue;
-      chapters.add(
-        Chapter(
-          id: '$novelId-ch-${chapters.length}',
-          index: chapters.length,
-          title: chTitle,
-          paragraphs: const [],
-          sourceUrl: resolved,
-          isDownloaded: false,
-          updatedAt: now,
-        ),
-      );
+    ).firstMatch(html);
+    final workIdMatch = RegExp(r'/works/(\d+)').firstMatch(uri.path);
+    if (nextMatch != null && workIdMatch != null) {
+      try {
+        final decoded = jsonDecode(nextMatch.group(1) ?? '');
+        final apollo = (decoded is Map<String, dynamic>)
+            ? (decoded['props']?['pageProps']?['__APOLLO_STATE__']
+                as Map<String, dynamic>?)
+            : null;
+        if (apollo != null) {
+          final work = apollo['Work:${workIdMatch.group(1)}'];
+          if (work is Map<String, dynamic>) {
+            nextTitle = work['title'] as String?;
+            nextSynopsis = work['introduction'] as String?;
+            final authorRef = work['author']?['__ref'] as String?;
+            if (authorRef != null && apollo[authorRef] is Map<String, dynamic>) {
+              final a = apollo[authorRef] as Map<String, dynamic>;
+              nextAuthor = (a['activityName'] ?? a['name']) as String?;
+            }
+          }
+          final seenEp = <String>{};
+          for (final entry in apollo.entries) {
+            if (!entry.key.startsWith('Episode:')) continue;
+            final ep = entry.value;
+            if (ep is! Map<String, dynamic>) continue;
+            final epId = (ep['id'] ?? entry.key.split(':').last).toString();
+            final epTitle = (ep['title'] as String? ?? '').trim();
+            if (epTitle.isEmpty || !seenEp.add(epId)) continue;
+            nextChapters.add(
+              Chapter(
+                id: '$novelId-ch-${nextChapters.length}',
+                index: nextChapters.length,
+                title: epTitle,
+                paragraphs: const [],
+                sourceUrl:
+                    'https://kakuyomu.jp/works/${workIdMatch.group(1)}/episodes/$epId',
+                isDownloaded: false,
+                updatedAt: now,
+              ),
+            );
+          }
+        }
+      } catch (_) {
+        // Fall through to HTML regex extraction.
+      }
     }
+
+    final chapters = nextChapters.isNotEmpty ? nextChapters : <Chapter>[];
+    if (chapters.isEmpty) {
+      final seen = <String>{};
+      for (final m in RegExp(
+        r'''<a[^>]+href=["'](/works/\d+/episodes/\d+)["'][^>]*>([\s\S]*?)</a>''',
+        caseSensitive: false,
+      ).allMatches(html)) {
+        final resolved = HtmlUtils.resolveUrl(uri, m.group(1));
+        final chTitle = HtmlUtils.cleanText(m.group(2) ?? '');
+        if (resolved == null || chTitle.isEmpty || !seen.add(resolved)) continue;
+        chapters.add(
+          Chapter(
+            id: '$novelId-ch-${chapters.length}',
+            index: chapters.length,
+            title: chTitle,
+            paragraphs: const [],
+            sourceUrl: resolved,
+            isDownloaded: false,
+            updatedAt: now,
+          ),
+        );
+      }
+    }
+
     if (chapters.isEmpty) return super.parseNovelHtml(html, uri);
     return ImportResult(
       novel: Novel(
         id: novelId,
-        title: HtmlUtils.cleanTitleSuffix(
-          HtmlUtils.extractMeta(html, ['og:title']) ?? uri.host,
-          uri.host,
-        ),
-        author: HtmlUtils.extractMeta(html, ['author']) ?? 'Kakuyomu',
-        synopsis: HtmlUtils.extractMeta(html, ['og:description', 'description']) ??
-            'Imported from $uri',
+        title: (nextTitle?.trim().isNotEmpty == true)
+            ? nextTitle!.trim()
+            : HtmlUtils.cleanTitleSuffix(
+                HtmlUtils.extractMeta(html, ['og:title']) ?? uri.host,
+                uri.host,
+              ),
+        author: (nextAuthor?.trim().isNotEmpty == true)
+            ? nextAuthor!.trim()
+            : (HtmlUtils.extractMeta(html, ['author']) ?? 'Kakuyomu'),
+        synopsis: (nextSynopsis?.trim().isNotEmpty == true)
+            ? nextSynopsis!.trim()
+            : (HtmlUtils.extractMeta(html, ['og:description', 'description']) ??
+                'Imported from $uri'),
         sourceKind: SourceKind.webNovel,
         sourceFormat: 'WEB',
         sourceUrl: uri.toString(),
@@ -1030,6 +1097,119 @@ class KakuyomuAdapter extends GenericHtmlSourceAdapter {
       return HtmlUtils.extractReadableParagraphs(frag, minLength: 1);
     }
     return super.parseChapterHtml(html, uri);
+  }
+}
+
+/// Official EPUB-backed adapter for Project Gutenberg books (`/ebooks/<id>`).
+class ProjectGutenbergAdapter extends GenericHtmlSourceAdapter {
+  const ProjectGutenbergAdapter();
+
+  @override
+  String get id => 'gutenberg';
+
+  @override
+  String get name => 'Project Gutenberg';
+
+  @override
+  bool canHandle(Uri uri) => uri.host.toLowerCase().contains('gutenberg.org');
+
+  @override
+  Future<ImportResult> fetchNovel(Uri uri, http.Client client) async {
+    final idMatch = RegExp(r'/ebooks/(\d+)').firstMatch(uri.path) ??
+        RegExp(r'/cache/epub/(\d+)').firstMatch(uri.path);
+    if (idMatch == null) {
+      return super.fetchNovel(uri, client);
+    }
+    final bookId = idMatch.group(1)!;
+    final coverUrl =
+        'https://www.gutenberg.org/cache/epub/$bookId/pg$bookId.cover.medium.jpg';
+    final candidates = [
+      'https://www.gutenberg.org/ebooks/$bookId.epub3.images',
+      'https://www.gutenberg.org/ebooks/$bookId.epub.images',
+      'https://www.gutenberg.org/ebooks/$bookId.epub.noimages',
+    ];
+    for (final epubLink in candidates) {
+      try {
+        final resp = await client
+            .get(Uri.parse(epubLink), headers: HtmlUtils.defaultHeaders)
+            .timeout(const Duration(seconds: 25));
+        if (resp.statusCode == 200 && resp.bodyBytes.length > 500) {
+          final parsed = const EpubParser().parseBytes(
+            resp.bodyBytes,
+            fallbackTitle: 'Gutenberg #$bookId',
+          );
+          return ImportResult(
+            novel: parsed.copyWith(
+              sourceUrl: 'https://www.gutenberg.org/ebooks/$bookId',
+              sourceName: 'Project Gutenberg',
+              coverUrl: coverUrl,
+              tags: const ['Public Domain', 'Project Gutenberg', 'EPUB'],
+            ),
+          );
+        }
+      } catch (_) {
+        // Try next EPUB variant.
+      }
+    }
+    throw ImportException(
+      'Could not download EPUB for Project Gutenberg #$bookId. Try opening the page in the browser or downloading the EPUB manually.',
+    );
+  }
+}
+
+/// Official EPUB-backed adapter for Standard Ebooks (`/ebooks/<author>/<title>`).
+class StandardEbooksAdapter extends GenericHtmlSourceAdapter {
+  const StandardEbooksAdapter();
+
+  @override
+  String get id => 'standardebooks';
+
+  @override
+  String get name => 'Standard Ebooks';
+
+  @override
+  bool canHandle(Uri uri) =>
+      uri.host.toLowerCase().contains('standardebooks.org');
+
+  @override
+  Future<ImportResult> fetchNovel(Uri uri, http.Client client) async {
+    final html = await GenericHtmlSourceAdapter.getHtml(uri, client);
+    final coverUrl = HtmlUtils.resolveUrl(
+      uri,
+      HtmlUtils.extractMeta(html, ['og:image', 'twitter:image']),
+    );
+    final epubLinks = RegExp(
+      r'''href=["']([^"']+/downloads/[^"']+\.epub)["']''',
+      caseSensitive: false,
+    ).allMatches(html);
+    String? chosen;
+    for (final m in epubLinks) {
+      final href = m.group(1) ?? '';
+      if (href.contains('.kepub.') || href.contains('_advanced.')) continue;
+      chosen = HtmlUtils.resolveUrl(uri, href);
+      if (chosen != null) break;
+    }
+    if (chosen == null) {
+      return parseNovelHtml(html, uri);
+    }
+    final resp = await client
+        .get(Uri.parse(chosen), headers: HtmlUtils.defaultHeaders)
+        .timeout(const Duration(seconds: 25));
+    if (resp.statusCode != 200 || resp.bodyBytes.length < 500) {
+      return parseNovelHtml(html, uri);
+    }
+    final parsed = const EpubParser().parseBytes(
+      resp.bodyBytes,
+      fallbackTitle: HtmlUtils.extractMeta(html, ['og:title']) ?? 'Standard Ebook',
+    );
+    return ImportResult(
+      novel: parsed.copyWith(
+        sourceUrl: uri.toString(),
+        sourceName: 'Standard Ebooks',
+        coverUrl: coverUrl,
+        tags: const ['Public Domain', 'Standard Ebooks', 'EPUB'],
+      ),
+    );
   }
 }
 
@@ -1124,6 +1304,8 @@ class WebNovelImporter {
   })  : _adapters = adapters ??
             const [
               DemoSourceAdapter(),
+              ProjectGutenbergAdapter(),
+              StandardEbooksAdapter(),
               RoyalRoadAdapter(),
               ArchiveOfOurOwnAdapter(),
               ScribbleHubAdapter(),
@@ -1162,13 +1344,40 @@ class WebNovelImporter {
     return adapter.parseNovelHtml(html, uri);
   }
 
+  /// Downloads and parses a public EPUB URL into an offline [Novel].
+  Future<Novel> fetchEpubAsNovel(
+    Uri uri, {
+    String? fallbackTitle,
+    String? coverUrl,
+    String? sourceUrl,
+    String? sourceName,
+  }) async {
+    final resp = await _client
+        .get(uri, headers: HtmlUtils.defaultHeaders)
+        .timeout(const Duration(seconds: 25));
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw ImportException(
+        'Could not download EPUB from ${uri.host} (HTTP ${resp.statusCode}).',
+      );
+    }
+    final parsed = const EpubParser().parseBytes(
+      resp.bodyBytes,
+      fallbackTitle: fallbackTitle,
+    );
+    return parsed.copyWith(
+      coverUrl: coverUrl ?? parsed.coverUrl,
+      sourceUrl: sourceUrl ?? uri.toString(),
+      sourceName: sourceName ?? uri.host,
+    );
+  }
+
   Future<ImportResult> importFromUrl(String rawUrl) async {
     final trimmed = rawUrl.trim();
     final normalized = trimmed.contains('://') ? trimmed : 'https://$trimmed';
     final uri = Uri.tryParse(normalized);
     if (uri == null || !uri.hasScheme || (uri.scheme != 'demo' && uri.host.isEmpty)) {
       throw const ImportException(
-        'Enter a valid link (e.g., https://www.royalroad.com/fiction/... or demo://starlight-express).',
+        'Enter a valid link (e.g., https://www.gutenberg.org/ebooks/11 or demo://starlight-express).',
       );
     }
 

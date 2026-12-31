@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../models/source_item.dart';
+import '../../services/novel_search_service.dart';
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/import_sheet.dart';
 import 'in_app_browser_screen.dart';
+import 'reader_screen.dart';
 
 class DiscoverScreen extends StatefulWidget {
   const DiscoverScreen({super.key, required this.controller});
@@ -16,9 +20,16 @@ class DiscoverScreen extends StatefulWidget {
 }
 
 class _DiscoverScreenState extends State<DiscoverScreen> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  final NovelSearchService _searchService = NovelSearchService();
   String _query = '';
   bool _editing = false;
   bool _showHidden = false;
+  bool _searchingWeb = false;
+  String? _lastWebQuery;
+  List<SearchNovelResult> _webResults = const [];
+  Map<String, String> _webErrors = const {};
+  String? _addingUrl;
   final Set<String> _collapsedLangs = {};
 
   static const _langNames = <String, String>{
@@ -30,6 +41,76 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     'fr': 'French',
     'ar': 'Arabic',
   };
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _runWebSearch([String? raw]) async {
+    final q = (raw ?? _searchCtrl.text).trim();
+    if (q.length < 2) return;
+    setState(() {
+      _query = q;
+      _searchingWeb = true;
+      _lastWebQuery = q;
+      _webErrors = const {};
+    });
+    final res = await _searchService.searchAll(q);
+    if (!mounted || _lastWebQuery != q) return;
+    setState(() {
+      _searchingWeb = false;
+      _webResults = res.results;
+      _webErrors = res.sourceErrors;
+    });
+  }
+
+  Future<void> _addSearchResult(SearchNovelResult item) async {
+    if (_addingUrl != null) return;
+    setState(() => _addingUrl = item.pageUrl);
+    try {
+      final novel = item.epubUrl != null
+          ? await widget.controller.importEpubFromUrl(
+              item.epubUrl!,
+              fallbackTitle: item.title,
+              coverUrl: item.coverUrl,
+              sourceUrl: item.pageUrl,
+              sourceName: item.sourceName,
+            )
+          : (await widget.controller.importWebNovelUrl(item.pageUrl)).novel;
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Added "${novel.displayTitle}" (${novel.chapters.length} ch).'),
+          action: SnackBarAction(
+            label: 'Open',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => ReaderScreen(
+                  controller: widget.controller,
+                  novelId: novel.id,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Import failed: $e'),
+          action: SnackBarAction(
+            label: 'Browse',
+            onPressed: () => _openBrowser(item.pageUrl, sourceName: item.sourceName),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _addingUrl = null);
+    }
+  }
 
   void _openBrowser(String url, {String? sourceName}) {
     Navigator.of(context).push(
@@ -595,10 +676,68 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             ),
             const SizedBox(height: 16),
             TextField(
+              controller: _searchCtrl,
+              textInputAction: TextInputAction.search,
               onChanged: (v) => setState(() => _query = v),
+              onSubmitted: _runWebSearch,
               decoration: InputDecoration(
                 hintText: 'Find a novel or source by title',
                 prefixIcon: Icon(Icons.search, color: palette.mutedText),
+                suffixIcon: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_query.isNotEmpty)
+                      IconButton(
+                        tooltip: 'Clear search',
+                        icon: Icon(Icons.close_rounded,
+                            size: 18, color: palette.mutedText),
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          setState(() {
+                            _query = '';
+                            _lastWebQuery = null;
+                            _webResults = const [];
+                            _webErrors = const {};
+                          });
+                        },
+                      ),
+                    if (_query.trim().length >= 2)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: palette.accent,
+                            foregroundColor:
+                                palette.accent.computeLuminance() > 0.35
+                                    ? const Color(0xFF1A1510)
+                                    : Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            minimumSize: Size.zero,
+                          ),
+                          onPressed: _searchingWeb
+                              ? null
+                              : () => unawaited(_runWebSearch()),
+                          child: _searchingWeb
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Text(
+                                  'Search',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                        ),
+                      ),
+                  ],
+                ),
                 filled: true,
                 fillColor: palette.surface,
                 contentPadding: const EdgeInsets.symmetric(vertical: 14),
@@ -612,6 +751,213 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 ),
               ),
             ),
+            if (_query.trim().length >= 2) ...[
+              const SizedBox(height: 12),
+              Text(
+                'SEARCH ON WEBSITES',
+                style: TextStyle(
+                  color: palette.mutedText,
+                  fontFamily: 'monospace',
+                  fontSize: 10.5,
+                  letterSpacing: 1.4,
+                ),
+              ),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final s in c.sources.where((x) => !x.isHidden)) ...[
+                      if (NovelSearchService.buildSourceSearchUrl(s, _query)
+                          case final searchUrl?)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ActionChip(
+                            avatar: Icon(Icons.public_rounded,
+                                size: 15, color: palette.accent),
+                            label: Text(
+                              s.name,
+                              style: const TextStyle(fontSize: 12.5),
+                            ),
+                            onPressed: () =>
+                                _openBrowser(searchUrl, sourceName: s.name),
+                          ),
+                        ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+            if (_searchingWeb) ...[
+              const SizedBox(height: 14),
+              const LinearProgressIndicator(minHeight: 2),
+              const SizedBox(height: 6),
+              Text(
+                'Searching Project Gutenberg, Standard Ebooks, Syosetu & Kakuyomu...',
+                style: TextStyle(color: palette.mutedText, fontSize: 12),
+              ),
+            ],
+            if (_lastWebQuery != null && !_searchingWeb) ...[
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Icon(Icons.travel_explore_rounded,
+                      color: palette.accent, size: 18),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Web results for "$_lastWebQuery"',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  _countBadge(_webResults.length, palette),
+                ],
+              ),
+              if (_webResults.isEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _webErrors.isNotEmpty
+                      ? 'Direct API search was unavailable (common on Web due to CORS or offline). Tap any website chip above to search in the browser.'
+                      : 'No direct catalog matches found. Tap a website chip above to search Royal Road, AO3, Scribble Hub, or custom sources.',
+                  style: TextStyle(
+                    color: palette.mutedText,
+                    fontSize: 12.5,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              for (final item in _webResults)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: palette.border),
+                  ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => _openBrowser(
+                      item.pageUrl,
+                      sourceName: item.sourceName,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 62,
+                            clipBehavior: Clip.antiAlias,
+                            decoration: BoxDecoration(
+                              color: palette.surfaceElevated,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: item.coverUrl != null
+                                ? Image.network(
+                                    item.coverUrl!,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => Center(
+                                      child: Text(
+                                        item.title.substring(0, 1),
+                                        style: TextStyle(
+                                          fontFamily: 'serif',
+                                          fontWeight: FontWeight.w700,
+                                          color: palette.accent,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                : Center(
+                                    child: Text(
+                                      item.title.substring(0, 1),
+                                      style: TextStyle(
+                                        fontFamily: 'serif',
+                                        fontWeight: FontWeight.w700,
+                                        color: palette.accent,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  item.title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: palette.text,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  item.author,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: palette.mutedText,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  [
+                                    item.sourceName,
+                                    if (item.epubUrl != null) 'EPUB',
+                                    if (item.chapterCount != null &&
+                                        item.chapterCount! > 0)
+                                      '${item.chapterCount} ch',
+                                  ].join(' · '),
+                                  style: TextStyle(
+                                    color: palette.accent,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor:
+                                  palette.accent.withValues(alpha: 0.16),
+                              foregroundColor: palette.accent,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              minimumSize: Size.zero,
+                            ),
+                            onPressed: _addingUrl == item.pageUrl
+                                ? null
+                                : () => unawaited(_addSearchResult(item)),
+                            child: _addingUrl == item.pageUrl
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Text('Add'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
             const SizedBox(height: 20),
             if (topPicks.isNotEmpty) ...[
               Row(

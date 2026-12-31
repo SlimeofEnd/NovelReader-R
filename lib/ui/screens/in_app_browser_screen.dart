@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../models/novel.dart';
 import '../../services/html_utils.dart';
@@ -235,9 +239,21 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
   final List<_BrowserPageState> _history = [];
   int _historyIndex = -1;
   bool _loading = false;
+  int _webProgress = 0;
+  bool _showingWebView = false;
+  bool _canWebBack = false;
+  bool _canWebForward = false;
+  String _liveWebUrl = '';
+  WebViewController? _webViewCtrl;
 
-  String get _currentUrl =>
-      _historyIndex >= 0 ? _history[_historyIndex].url : widget.initialUrl;
+  static bool get _supportsEmbeddedWebView =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
+  String get _currentUrl => _showingWebView && _liveWebUrl.isNotEmpty
+      ? _liveWebUrl
+      : (_historyIndex >= 0 ? _history[_historyIndex].url : widget.initialUrl);
 
   _BrowserPageState? get _currentPage =>
       _historyIndex >= 0 ? _history[_historyIndex] : null;
@@ -257,6 +273,7 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
         ? 'demo://signal-horizon'
         : widget.initialUrl.trim();
     _urlCtrl = TextEditingController(text: start);
+    _liveWebUrl = start;
     _urlFocus = FocusNode()
       ..addListener(() {
         if (!_urlFocus.hasFocus && _editingUrl && mounted) {
@@ -271,6 +288,110 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
     _urlFocus.dispose();
     _urlCtrl.dispose();
     super.dispose();
+  }
+
+  WebViewController _ensureWebViewController() {
+    final existing = _webViewCtrl;
+    if (existing != null) return existing;
+    final ctrl = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setUserAgent(HtmlUtils.defaultHeaders['User-Agent'])
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onProgress: (progress) {
+            if (!mounted) return;
+            setState(() {
+              _webProgress = progress;
+              _loading = progress < 100;
+            });
+          },
+          onPageStarted: (url) {
+            if (!mounted) return;
+            setState(() {
+              _loading = true;
+              _liveWebUrl = url;
+              if (!_editingUrl) _urlCtrl.text = url;
+            });
+          },
+          onUrlChange: (change) {
+            final url = change.url;
+            if (url == null || !mounted) return;
+            setState(() {
+              _liveWebUrl = url;
+              if (!_editingUrl) _urlCtrl.text = url;
+            });
+          },
+          onPageFinished: (url) async {
+            if (!mounted) return;
+            final canBack = await _webViewCtrl?.canGoBack() ?? false;
+            final canFwd = await _webViewCtrl?.canGoForward() ?? false;
+            if (!mounted) return;
+            setState(() {
+              _loading = false;
+              _webProgress = 100;
+              _liveWebUrl = url;
+              if (!_editingUrl) _urlCtrl.text = url;
+              _canWebBack = canBack;
+              _canWebForward = canFwd;
+            });
+            await _inspectCurrentWebViewDom();
+          },
+        ),
+      );
+    _webViewCtrl = ctrl;
+    return ctrl;
+  }
+
+  /// Reads the live rendered DOM from the embedded WebView and feeds it into
+  /// our shared [WebNovelImporter.parseHtmlEntry] extractor so JS-rendered
+  /// pages, search results, and multi-chapter TOCs are detected accurately.
+  Future<Novel?> _inspectCurrentWebViewDom() async {
+    final ctrl = _webViewCtrl;
+    if (ctrl == null || !_showingWebView) return null;
+    try {
+      final raw = await ctrl.runJavaScriptReturningResult(
+        '''(function(){
+          return JSON.stringify({
+            url: window.location.href,
+            title: document.title || '',
+            html: document.documentElement ? document.documentElement.outerHTML : ''
+          });
+        })();''',
+      );
+      if (raw is! String && raw.toString().isEmpty) return null;
+      var payloadStr = raw.toString();
+      // Android WebView returns a JSON-encoded string literal; decode twice if needed.
+      dynamic decoded = jsonDecode(payloadStr);
+      if (decoded is String) decoded = jsonDecode(decoded);
+      if (decoded is! Map<String, dynamic>) return null;
+      final urlStr = (decoded['url'] as String? ?? _liveWebUrl).trim();
+      final html = (decoded['html'] as String? ?? '');
+      final uri = Uri.tryParse(urlStr);
+      if (uri == null || html.isEmpty) return null;
+
+      final parsed = _parseHtmlPage(html, uri);
+      if (!mounted) return parsed.detectedNovel;
+      setState(() {
+        _liveWebUrl = urlStr;
+        if (!_editingUrl) _urlCtrl.text = urlStr;
+        _pushPage(parsed);
+      });
+      return parsed.detectedNovel;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _openExternally(String rawUrl) async {
+    final normalized =
+        rawUrl.contains('://') ? rawUrl.trim() : 'https://${rawUrl.trim()}';
+    final uri = Uri.tryParse(normalized);
+    if (uri == null) return;
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (mounted) _showBrowserSnackBar('Could not launch external browser.');
+    }
   }
 
   void _showBrowserSnackBar(String message, {SnackBarAction? action}) {
@@ -292,10 +413,14 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
     }
     _history.add(page);
     _historyIndex = _history.length - 1;
-    _urlCtrl.text = page.url;
+    if (!_editingUrl) _urlCtrl.text = page.url;
   }
 
   void _goBack() {
+    if (_showingWebView && _canWebBack) {
+      unawaited(_webViewCtrl?.goBack());
+      return;
+    }
     if (_historyIndex <= 0) return;
     setState(() {
       _historyIndex--;
@@ -304,6 +429,10 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
   }
 
   void _goForward() {
+    if (_showingWebView && _canWebForward) {
+      unawaited(_webViewCtrl?.goForward());
+      return;
+    }
     if (_historyIndex >= _history.length - 1) return;
     setState(() {
       _historyIndex++;
@@ -313,6 +442,7 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
 
   void _openCatalogHome(String url) {
     setState(() {
+      _showingWebView = false;
       _loading = false;
       _pushPage(
         _BrowserPageState(
@@ -356,19 +486,36 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
     final uri = Uri.tryParse(normalized);
     if (uri == null || uri.host.isEmpty) {
       setState(() {
+        _showingWebView = false;
         _pushPage(
           _BrowserPageState(
             url: trimmed,
             title: 'Invalid URL',
             errorMessage:
-                'Enter a valid website address (e.g., https://example.org or demo://catalog).',
+                'Enter a valid website address (e.g., https://www.gutenberg.org or demo://catalog).',
           ),
         );
       });
       return;
     }
 
+    // Use the real embedded Chromium/WebKit WebView on Android & iOS.
+    if (_supportsEmbeddedWebView) {
+      final ctrl = _ensureWebViewController();
+      setState(() {
+        _showingWebView = true;
+        _loading = true;
+        _webProgress = 10;
+        _liveWebUrl = normalized;
+        _urlCtrl.text = normalized;
+      });
+      await ctrl.loadRequest(uri);
+      return;
+    }
+
+    // Fallback live HTTP preview for Windows / Linux / Web.
     setState(() {
+      _showingWebView = false;
       _loading = true;
       _urlCtrl.text = normalized;
     });
@@ -1222,6 +1369,11 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
                   runSpacing: 10,
                   children: [
                     FilledButton.icon(
+                      onPressed: () => unawaited(_openExternally(page.url)),
+                      icon: const Icon(Icons.open_in_browser_rounded, size: 17),
+                      label: const Text('Open in browser'),
+                    ),
+                    OutlinedButton.icon(
                       onPressed: () => _openCatalogHome(page.url),
                       icon: const Icon(Icons.auto_stories_rounded, size: 17),
                       label: const Text('Browse demo catalog'),
@@ -1465,7 +1617,13 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
                                   ),
                                   const SizedBox(width: 8),
                                   InkWell(
-                                    onTap: () => unawaited(_navigate(_urlCtrl.text)),
+                                    onTap: () {
+                                      if (_showingWebView && _webViewCtrl != null) {
+                                        unawaited(_webViewCtrl!.reload());
+                                      } else {
+                                        unawaited(_navigate(_urlCtrl.text));
+                                      }
+                                    },
                                     child: Icon(
                                       Icons.refresh_rounded,
                                       size: 19,
@@ -1479,13 +1637,19 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
                           const SizedBox(width: 8),
                           PopupMenuButton<String>(
                             tooltip: 'Browser actions',
-                            onSelected: (v) {
+                            onSelected: (v) async {
                               if (v == 'copy') {
                                 Clipboard.setData(
                                     ClipboardData(text: _currentUrl));
                                 _showBrowserSnackBar('Copied URL to clipboard.');
                               } else if (v == 'add') {
+                                if (_showingWebView) {
+                                  await _inspectCurrentWebViewDom();
+                                }
+                                if (!mounted) return;
                                 _showAddNovelSheet(palette);
+                              } else if (v == 'external') {
+                                await _openExternally(_currentUrl);
                               } else if (v == 'catalog') {
                                 _openCatalogHome(_currentUrl);
                               }
@@ -1494,6 +1658,10 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
                               PopupMenuItem(
                                 value: 'add',
                                 child: Text('Add Novel sheet'),
+                              ),
+                              PopupMenuItem(
+                                value: 'external',
+                                child: Text('Open in system browser'),
                               ),
                               PopupMenuItem(
                                 value: 'catalog',
@@ -1525,15 +1693,23 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
                     if (_loading)
                       LinearProgressIndicator(
                         minHeight: 2,
+                        value: _showingWebView && _webProgress > 0 && _webProgress < 100
+                            ? _webProgress / 100.0
+                            : null,
                         backgroundColor: palette.border,
                         valueColor: AlwaysStoppedAnimation<Color>(palette.accent),
                       ),
                     Expanded(
-                      child: _loading && page == null
-                          ? const Center(child: CircularProgressIndicator())
-                          : (page?.isCatalogMode == true
-                              ? _buildCatalogBody(palette)
-                              : _buildLiveBody(palette)),
+                      child: _showingWebView && _webViewCtrl != null
+                          ? Padding(
+                              padding: const EdgeInsets.only(bottom: 84),
+                              child: WebViewWidget(controller: _webViewCtrl!),
+                            )
+                          : (_loading && page == null
+                              ? const Center(child: CircularProgressIndicator())
+                              : (page?.isCatalogMode == true
+                                  ? _buildCatalogBody(palette)
+                                  : _buildLiveBody(palette))),
                     ),
                   ],
                 ),
@@ -1566,22 +1742,32 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
                           children: [
                             IconButton(
                               tooltip: 'Back',
-                              onPressed: _historyIndex > 0 ? _goBack : null,
+                              onPressed: (_showingWebView
+                                      ? _canWebBack
+                                      : _historyIndex > 0)
+                                  ? _goBack
+                                  : null,
                               icon: Icon(
                                 Icons.chevron_left_rounded,
-                                color: _historyIndex > 0
+                                color: (_showingWebView
+                                        ? _canWebBack
+                                        : _historyIndex > 0)
                                     ? palette.text
                                     : palette.mutedText.withValues(alpha: 0.38),
                               ),
                             ),
                             IconButton(
                               tooltip: 'Forward',
-                              onPressed: _historyIndex < _history.length - 1
+                              onPressed: (_showingWebView
+                                      ? _canWebForward
+                                      : _historyIndex < _history.length - 1)
                                   ? _goForward
                                   : null,
                               icon: Icon(
                                 Icons.chevron_right_rounded,
-                                color: _historyIndex < _history.length - 1
+                                color: (_showingWebView
+                                        ? _canWebForward
+                                        : _historyIndex < _history.length - 1)
                                     ? palette.text
                                     : palette.mutedText.withValues(alpha: 0.38),
                               ),
@@ -1601,8 +1787,12 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
                             ),
                             elevation: 6,
                           ),
-                          onPressed: () {
+                          onPressed: () async {
                             if (isNovelDetail) {
+                              if (_showingWebView) {
+                                await _inspectCurrentWebViewDom();
+                              }
+                              if (!mounted) return;
                               _showAddNovelSheet(palette);
                             } else {
                               final added = widget.controller

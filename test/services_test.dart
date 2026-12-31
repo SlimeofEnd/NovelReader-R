@@ -9,6 +9,7 @@ import 'package:novel_reader_r/models/annotations.dart';
 import 'package:novel_reader_r/models/backup.dart';
 import 'package:novel_reader_r/models/novel.dart';
 import 'package:novel_reader_r/models/settings.dart';
+import 'package:novel_reader_r/models/source_item.dart';
 import 'package:novel_reader_r/models/stats.dart';
 import 'package:novel_reader_r/services/backup_service.dart';
 import 'package:novel_reader_r/services/dictionary_service.dart';
@@ -16,6 +17,7 @@ import 'package:novel_reader_r/services/epub_parser.dart';
 import 'package:novel_reader_r/services/extension_adapters.dart';
 import 'package:novel_reader_r/services/gamification_service.dart';
 import 'package:novel_reader_r/services/html_utils.dart';
+import 'package:novel_reader_r/services/novel_search_service.dart';
 import 'package:novel_reader_r/services/recap_service.dart';
 import 'package:novel_reader_r/services/sample_data.dart';
 import 'package:novel_reader_r/services/storage_service.dart';
@@ -831,6 +833,203 @@ No stars broke through.
       expect(upgraded.activity.novelSeconds, isEmpty);
       expect(upgraded.sources, isNotEmpty);
       upgraded.dispose();
+    });
+
+    test('Phase 16 real multi-source search APIs, site search URLs, Kakuyomu __NEXT_DATA__, and Gutenberg/SE EPUB adapters', () async {
+      // Search URL builder covers popular & custom sources.
+      final rrSrc = const SourceDirectoryItem(
+        id: 'rr',
+        name: 'Royal Road',
+        domain: 'royalroad.com',
+        baseUrl: 'https://www.royalroad.com',
+        badgeColorValue: 0xFF000000,
+        iconLetter: 'R',
+      );
+      expect(
+        NovelSearchService.buildSourceSearchUrl(rrSrc, 'star foundry'),
+        'https://www.royalroad.com/fictions/search?title=star+foundry',
+      );
+      final customSrc = const SourceDirectoryItem(
+        id: 'c',
+        name: 'My Blog',
+        domain: 'myblog.example',
+        baseUrl: 'https://myblog.example',
+        badgeColorValue: 0xFF000000,
+        iconLetter: 'M',
+        isCustom: true,
+      );
+      expect(
+        NovelSearchService.buildSourceSearchUrl(customSrc, 'lantern'),
+        'https://myblog.example/?s=lantern',
+      );
+
+      final epubBytes = _buildSyntheticEpub();
+      final seHtml = '''
+      <html><head>
+        <meta property="og:title" content="Alice" />
+        <meta property="og:image" content="/images/cover.jpg" />
+      </head><body>
+        <a href="/ebooks/lewis-carroll/alice/downloads/alice.kepub.epub">kepub</a>
+        <a href="/ebooks/lewis-carroll/alice/downloads/alice.epub">epub</a>
+      </body></html>''';
+      final seSearchHtml = '''
+      <ul><li typeof="schema:Book">
+        <a href="/ebooks/lewis-carroll/alice"><img src="/covers/alice.jpg"/></a>
+        <p><span property="schema:name">Alice in Wonderland</span></p>
+        <p property="schema:author"><span property="schema:name">Lewis Carroll</span></p>
+      </li></ul>''';
+      final kakuHtml = '''
+      <html><body>
+        <script id="__NEXT_DATA__" type="application/json">${jsonEncode({
+          'props': {
+            'pageProps': {
+              '__APOLLO_STATE__': {
+                'Work:99': {
+                  'title': 'Harbor Star',
+                  'introduction': 'A voyage across islands.',
+                  'author': {'__ref': 'UserAccount:7'},
+                },
+                'UserAccount:7': {'activityName': 'K. Sato'},
+                'Episode:1': {'id': '1', 'title': 'Ep 1: First Sail'},
+                'Episode:2': {'id': '2', 'title': 'Ep 2: Blue Reef'},
+              },
+            },
+          },
+        })}</script>
+      </body></html>''';
+
+      final mockClient = MockClient((req) async {
+        final u = req.url.toString();
+        if (u.startsWith('https://gutendex.com/books/')) {
+          return http.Response(
+            jsonEncode({
+              'results': [
+                {
+                  'id': 11,
+                  'title': 'Alice\'s Adventures in Wonderland',
+                  'authors': [
+                    {'name': 'Carroll, Lewis'},
+                  ],
+                  'formats': {
+                    'application/epub+zip':
+                        'https://www.gutenberg.org/ebooks/11.epub3.images',
+                    'image/jpeg':
+                        'https://www.gutenberg.org/cache/epub/11/pg11.cover.medium.jpg',
+                  },
+                  'languages': ['en'],
+                },
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (u.startsWith('https://api.syosetu.com/novelapi/api/')) {
+          return http.Response(
+            jsonEncode([
+              {'allcount': 1},
+              {
+                'ncode': 'N1234AB',
+                'title': 'Starlight Harbor',
+                'writer': 'M. Tanaka',
+                'story': 'Quiet coastal tale.',
+                'general_all_no': 42,
+              },
+            ]),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (u == 'https://standardebooks.org/ebooks?query=alice') {
+          return http.Response(
+            seSearchHtml,
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
+        }
+        if (u == 'https://kakuyomu.jp/search?q=alice') {
+          return http.Response(
+            '<a href="/works/99">Harbor Star</a>',
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
+        }
+        if (u == 'https://www.gutenberg.org/ebooks/11.epub3.images') {
+          return http.Response.bytes(epubBytes, 200);
+        }
+        if (u == 'https://standardebooks.org/ebooks/lewis-carroll/alice') {
+          return http.Response(
+            seHtml,
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
+        }
+        if (u == 'https://standardebooks.org/ebooks/lewis-carroll/alice/downloads/alice.epub') {
+          return http.Response.bytes(epubBytes, 200);
+        }
+        if (u == 'https://kakuyomu.jp/works/99') {
+          return http.Response(
+            kakuHtml,
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final search = NovelSearchService(client: mockClient);
+      final searchRes = await search.searchAll('alice');
+      expect(searchRes.results.length, 4);
+      expect(searchRes.sourceErrors, isEmpty);
+      expect(
+        searchRes.results.any(
+          (r) =>
+              r.sourceName == 'Project Gutenberg' &&
+              r.epubUrl == 'https://www.gutenberg.org/ebooks/11.epub3.images',
+        ),
+        isTrue,
+      );
+      expect(
+        searchRes.results.any(
+          (r) =>
+              r.sourceName == 'Syosetu' &&
+              r.pageUrl == 'https://ncode.syosetu.com/n1234ab/' &&
+              r.chapterCount == 42,
+        ),
+        isTrue,
+      );
+      expect(
+        searchRes.results.any(
+          (r) =>
+              r.sourceName == 'Standard Ebooks' &&
+              r.title == 'Alice in Wonderland',
+        ),
+        isTrue,
+      );
+      expect(
+        searchRes.results.any(
+          (r) => r.sourceName == 'Kakuyomu' && r.title == 'Harbor Star',
+        ),
+        isTrue,
+      );
+
+      final importer = WebNovelImporter(client: mockClient);
+      final pg = await importer.importFromUrl('https://www.gutenberg.org/ebooks/11');
+      expect(pg.novel.sourceName, 'Project Gutenberg');
+      expect(pg.novel.sourceFormat, 'EPUB');
+      expect(pg.novel.chapters, isNotEmpty);
+
+      final se = await importer
+          .importFromUrl('https://standardebooks.org/ebooks/lewis-carroll/alice');
+      expect(se.novel.sourceName, 'Standard Ebooks');
+      expect(se.novel.sourceFormat, 'EPUB');
+      expect(se.novel.coverUrl, 'https://standardebooks.org/images/cover.jpg');
+
+      final kaku = await importer.importFromUrl('https://kakuyomu.jp/works/99');
+      expect(kaku.novel.title, 'Harbor Star');
+      expect(kaku.novel.author, 'K. Sato');
+      expect(kaku.novel.chapters.length, 2);
+      expect(kaku.novel.chapters.first.title, 'Ep 1: First Sail');
     });
   });
 }

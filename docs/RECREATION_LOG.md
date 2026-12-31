@@ -170,3 +170,26 @@ User requested removing the pre-installed sample books bundled with installation
 2. **Automatic upgrade cleanup:** Added `SampleData.bundledNovelIds` (`novel-lantern-coast-1`, `novel-lantern-coast-2`, `book-orbital-almanac`, `novel-arabic-sample`) and matching bundled annotation ID sets; `_purgeBundledSamples()` runs on `init()` when loading saved state from v1.0.0–v1.2.0 installs and persists once if anything was removed, strictly preserving every user-added book, note, highlight, and stat.
 3. **Test fixtures kept separate:** Kept `SampleData.novels()` etc. solely as test fixtures for unit tests in `test/services_test.dart`.
 - **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings), `flutter test` (**27/27 passed**, including new fresh-install empty-state and upgrade-purge tests in `services_test.dart`, and updated `widget_test.dart` starting from the empty shelf before adding `The Clockwork Meridian`), and `flutter build web --release` (WASM dry-run OK).
+
+---
+
+## Phase 16 — Real Embedded WebView Browser, Multi-Source Novel Search & EPUB-Backed Adapters (2026-12-31)
+
+User reported that website scraping and searching features were not working at all. Live probes against public endpoints confirmed why:
+- `Discover`'s search bar only filtered the local source list and never searched websites.
+- `royalroad.com`, `scribblehub.com`, and `novelupdates.com` returned `HTTP 403` Cloudflare challenges to bare HTTP requests, and `InAppBrowserScreen` used regex HTML dumping instead of a real JS-capable WebView.
+- Official public APIs (`gutendex.com`, `api.syosetu.com/novelapi/api/`), `standardebooks.org`, and `kakuyomu.jp` (`__NEXT_DATA__`) all returned `HTTP 200`.
+
+### Changes Implemented
+1. **Real embedded WebView (`webview_flutter: ^4.14.1` + `url_launcher: ^6.3.3`) ([in_app_browser_screen.dart](../lib/ui/screens/in_app_browser_screen.dart)):**
+   - Mounts a real `WebViewWidget` on Android & iOS (full JS, cookies, site search bars, pagination, real `<`/`>` history, reload, progress bar).
+   - Inspects the live rendered DOM via `runJavaScriptReturningResult` on page load and before opening `Add Novel`, feeding it into `webImporter.parseHtmlEntry(...)`.
+   - Adds `Open in system browser` (`url_launcher`) in the menu and on the Windows/Linux/Web live-fetch fallback card (never auto-solves or auto-bypasses CAPTCHAs/anti-bot gates).
+2. **Multi-source live search ([novel_search_service.dart](../lib/services/novel_search_service.dart) + [discover_screen.dart](../lib/ui/screens/discover_screen.dart)):**
+   - Added `NovelSearchService` querying **Gutendex** (Project Gutenberg JSON API with direct EPUB3 URLs), **Syosetu Narou JSON API**, **Standard Ebooks**, and **Kakuyomu**.
+   - Added `SEARCH ON WEBSITES` chips opening exact site search result pages inside `InAppBrowserScreen` for Royal Road, Scribble Hub, AO3, Novel Updates, Gutenberg, Standard Ebooks, Syosetu, Kakuyomu, Wikisource, Internet Archive, and custom sources.
+3. **EPUB-backed & `__NEXT_DATA__` adapters ([web_novel_importer.dart](../lib/services/web_novel_importer.dart) + [app_controller.dart](../lib/state/app_controller.dart)):**
+   - Added `ProjectGutenbergAdapter` and `StandardEbooksAdapter` downloading official `.epub` archives parsed offline by `EpubParser` (plus `AppController.importEpubFromUrl`).
+   - Upgraded `KakuyomuAdapter` to parse Next.js `__NEXT_DATA__` Apollo state for accurate title, author, synopsis, and episode TOCs.
+- **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings), `flutter test` (**28/28 passed**, including `MockClient` tests for Gutendex, Syosetu API, Standard Ebooks HTML/EPUB, Gutenberg EPUB, Kakuyomu `__NEXT_DATA__`, and site search URLs), and `flutter build web --release` (WASM dry-run OK).
+
