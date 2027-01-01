@@ -3,6 +3,7 @@ enum ReaderThemePreset {
   sage('Sage'),
   sepia('Sepia'),
   dark('Dark'),
+  voidDark('Void'),
   amoled('True Black'),
   eink('E-ink'),
   system('System'),
@@ -23,10 +24,12 @@ enum ReadingMode {
 }
 
 enum ReaderFontOption {
-  serif('Literary Serif', 'serif'),
+  serif('Newsreader', 'serif'),
+  lora('Lora', 'serif'),
+  georgia('Georgia', 'Georgia'),
   sans('Clean Sans', 'sans-serif'),
-  mono('Mono Study', 'monospace'),
-  humanist('Wide Humanist', 'sans-serif');
+  humanist('Humanist', 'sans-serif'),
+  mono('Mono', 'monospace');
 
   const ReaderFontOption(this.label, this.familyName);
   final String label;
@@ -192,6 +195,12 @@ class ReaderSettings {
     this.keepToolbarForScreenReader = true,
     this.infiniteScroll = true,
     this.tapZonesMode = 'bottom',
+    this.readerBackgroundTexture = 'none',
+    this.pageEffect = 'slide',
+    this.vibrateOnPageTurn = false,
+    this.autoTranslateChapters = false,
+    this.translationInstructions = '',
+    this.translationMode = 'translate',
   });
 
   final ReaderThemePreset themePreset;
@@ -300,6 +309,12 @@ class ReaderSettings {
   final bool keepToolbarForScreenReader;
   final bool infiniteScroll;
   final String tapZonesMode;
+  final String readerBackgroundTexture;
+  final String pageEffect;
+  final bool vibrateOnPageTurn;
+  final bool autoTranslateChapters;
+  final String translationInstructions;
+  final String translationMode;
 
   ReaderSettings copyWith({
     ReaderThemePreset? themePreset,
@@ -409,6 +424,12 @@ class ReaderSettings {
     bool? keepToolbarForScreenReader,
     bool? infiniteScroll,
     String? tapZonesMode,
+    String? readerBackgroundTexture,
+    String? pageEffect,
+    bool? vibrateOnPageTurn,
+    bool? autoTranslateChapters,
+    String? translationInstructions,
+    String? translationMode,
   }) {
     final nextTabs = visibleTabs ?? this.visibleTabs;
     final clampedTabs = nextTabs.length < 4
@@ -549,6 +570,15 @@ class ReaderSettings {
           keepToolbarForScreenReader ?? this.keepToolbarForScreenReader,
       infiniteScroll: infiniteScroll ?? this.infiniteScroll,
       tapZonesMode: tapZonesMode ?? this.tapZonesMode,
+      readerBackgroundTexture:
+          readerBackgroundTexture ?? this.readerBackgroundTexture,
+      pageEffect: pageEffect ?? this.pageEffect,
+      vibrateOnPageTurn: vibrateOnPageTurn ?? this.vibrateOnPageTurn,
+      autoTranslateChapters:
+          autoTranslateChapters ?? this.autoTranslateChapters,
+      translationInstructions:
+          translationInstructions ?? this.translationInstructions,
+      translationMode: translationMode ?? this.translationMode,
     );
   }
 
@@ -659,6 +689,12 @@ class ReaderSettings {
         'keepToolbarForScreenReader': keepToolbarForScreenReader,
         'infiniteScroll': infiniteScroll,
         'tapZonesMode': tapZonesMode,
+        'readerBackgroundTexture': readerBackgroundTexture,
+        'pageEffect': pageEffect,
+        'vibrateOnPageTurn': vibrateOnPageTurn,
+        'autoTranslateChapters': autoTranslateChapters,
+        'translationInstructions': translationInstructions,
+        'translationMode': translationMode,
       };
 
   factory ReaderSettings.fromJson(Map<String, dynamic> json) {
@@ -833,6 +869,14 @@ class ReaderSettings {
           json['keepToolbarForScreenReader'] as bool? ?? true,
       infiniteScroll: json['infiniteScroll'] as bool? ?? true,
       tapZonesMode: json['tapZonesMode'] as String? ?? 'bottom',
+      readerBackgroundTexture:
+          json['readerBackgroundTexture'] as String? ?? 'none',
+      pageEffect: json['pageEffect'] as String? ?? 'slide',
+      vibrateOnPageTurn: json['vibrateOnPageTurn'] as bool? ?? false,
+      autoTranslateChapters: json['autoTranslateChapters'] as bool? ?? false,
+      translationInstructions:
+          json['translationInstructions'] as String? ?? '',
+      translationMode: json['translationMode'] as String? ?? 'translate',
     );
   }
 }

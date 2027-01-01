@@ -961,6 +961,7 @@ class AppController extends ChangeNotifier {
       settings: _settings,
       glossary: glossaryForNovel(novelId),
       polish: polish,
+      instructions: _settings.translationInstructions,
     );
     final nextMap = Map<int, String>.from(ch.translatedParagraphs)
       ..[paragraphIndex] = res.translatedText;
@@ -968,6 +969,77 @@ class AppController extends ChangeNotifier {
     nextChapters[chapterIndex] = ch.copyWith(translatedParagraphs: nextMap);
     updateNovel(novel.copyWith(chapters: nextChapters));
     return res.translatedText;
+  }
+
+  /// Translates (or polishes) all paragraphs in [chapterIndex], saving progress
+  /// into [Chapter.translatedParagraphs]. Returns number of translated paragraphs.
+  Future<int> translateChapter({
+    required String novelId,
+    required int chapterIndex,
+    bool polish = false,
+    bool offlineOnly = false,
+    String? targetLanguage,
+    void Function(int done, int total)? onProgress,
+  }) async {
+    final novel = novelById(novelId);
+    if (novel == null || chapterIndex < 0 || chapterIndex >= novel.chapters.length) {
+      return 0;
+    }
+    final ch = novel.chapters[chapterIndex];
+    if (ch.paragraphs.isEmpty) return 0;
+
+    final nextMap = Map<int, String>.from(ch.translatedParagraphs);
+    final glossary = glossaryForNovel(novelId);
+    final total = ch.paragraphs.length;
+    var done = 0;
+
+    for (var i = 0; i < total; i++) {
+      final raw = applyTerms(novelId, ch.paragraphs[i]);
+      if (raw.trim().isEmpty) {
+        done++;
+        onProgress?.call(done, total);
+        continue;
+      }
+      final res = await _translationService.translateParagraph(
+        raw,
+        settings: _settings,
+        glossary: glossary,
+        polish: polish,
+        offlineOnly: offlineOnly,
+        targetLanguageOverride: targetLanguage,
+        instructions: _settings.translationInstructions,
+      );
+      nextMap[i] = res.translatedText;
+      done++;
+      onProgress?.call(done, total);
+    }
+
+    final latest = novelById(novelId);
+    if (latest != null && chapterIndex < latest.chapters.length) {
+      final updatedChapters = List<Chapter>.from(latest.chapters);
+      updatedChapters[chapterIndex] =
+          latest.chapters[chapterIndex].copyWith(translatedParagraphs: nextMap);
+      updateNovel(latest.copyWith(chapters: updatedChapters));
+    }
+    return done;
+  }
+
+  Future<String> summarizeChapter({
+    required String novelId,
+    required int chapterIndex,
+    bool offlineOnly = false,
+  }) async {
+    final novel = novelById(novelId);
+    if (novel == null || chapterIndex < 0 || chapterIndex >= novel.chapters.length) {
+      return 'Chapter not found.';
+    }
+    final ch = novel.chapters[chapterIndex];
+    return _translationService.summarizeChapter(
+      chapterTitle: ch.title,
+      paragraphs: ch.paragraphs,
+      settings: _settings,
+      offlineOnly: offlineOnly,
+    );
   }
 
   Future<void> translateNovelTitle(String novelId) async {

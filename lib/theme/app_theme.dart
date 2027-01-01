@@ -89,15 +89,26 @@ class ReaderThemePalette {
           isDark: false,
         );
       case ReaderThemePreset.sepia:
-        return ReaderThemePalette(
-          background: const Color(0xFFF4ECDB),
-          surface: const Color(0xFFFAF4E8),
-          surfaceElevated: const Color(0xFFEAE0CA),
-          text: const Color(0xFF332619),
-          mutedText: const Color(0xFF72604D),
-          border: const Color(0xFFDDD0B8),
-          accent: const Color(0xFF9C6635),
+        return const ReaderThemePalette(
+          background: Color(0xFFF3EBD8),
+          surface: Color(0xFFF9F5EC),
+          surfaceElevated: Color(0xFFEBE4D4),
+          text: Color(0xFF2F2418),
+          mutedText: Color(0xFF6F5D4A),
+          border: Color(0xFFDDD2BC),
+          accent: Color(0xFF8C5626),
           isDark: false,
+        );
+      case ReaderThemePreset.voidDark:
+        return ReaderThemePalette(
+          background: const Color(0xFF23252A),
+          surface: const Color(0xFF2B2E34),
+          surfaceElevated: const Color(0xFF343840),
+          text: const Color(0xFFEAE8E3),
+          mutedText: const Color(0xFFA0A4AD),
+          border: const Color(0xFF3D414A),
+          accent: accent,
+          isDark: true,
         );
       case ReaderThemePreset.amoled:
         return ReaderThemePalette(

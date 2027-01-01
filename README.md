@@ -16,12 +16,12 @@ A clean-room, offline-first, cross-platform novel, ebook, and read-aloud reader 
   - Pluggable **Web Novel URL Importer** (`SourceAdapter` registry with Royal Road, Generic HTML, and offline `demo://` feed), plus update merging that never resets your position on completed novels.
   - Persistent local storage with **no automatic cache eviction**.
 - **Distraction-Free Reader:**
-  - **8 Paper Themes:** `Light`, `Sage`, `Sepia`, `Dark`, `True Black (AMOLED)`, `E-ink`, `System`, and `Custom` colors + 6 accent swatches.
-  - **Typography & Layout:** 4 font styles, `12–36 pt` size, line height, horizontal & vertical margins, drop cap, italic dialogue, RTL directionality, clock/minutes-left status strip.
-  - **4 Reading Modes:** `Scroll`, `Pages`, `Paper Curl`, and wide-screen `Dual Page`, preserving paragraph position when switching modes, plus auto-turn pacing and **Speed Read (RSVP)** word-by-word dialog.
-  - In-book search, chapter list (groups of 100, reverse order), draggable progress scrubber, and chapter notes.
+  - **9 Paper Themes + 11 Textures:** `Light`, `Sage`, `Sepia`, `Dark`, `Void`, `True Black (AMOLED)`, `E-ink`, `System`, and `Custom` colors + procedural asset-free canvas textures (`Dusk`, `Midnight`, `Slate`, `Ember`, `Forest`, `Rose`, `Vignette`, `Cream`, `Parchment`, `Paper`, `Linen`) with automatic foreground contrast safety.
+  - **Typography, Layout & Page Effects:** 6 font options (`Newsreader`, `Lora`, `Georgia`, `Clean Sans`, `Humanist`, `Mono`), `12–36 pt` size, tight/normal/loose/custom spacing & margins, drop cap, italic dialogue, paragraph indent, RTL directionality, `Slide`/`Curl`/`Fade`/`Cover` page effects with optional haptic feedback, keyboard shortcuts on desktop/web, and a 3-tab `Display` bottom sheet (`Text` | `Look` | `Reading`).
+  - **4 Reading Modes & Inline Listening Dock:** `Scroll`, `Pages`, `Paper Curl`, and wide-screen `Dual Page`, preserving paragraph position across modes, `Auto-turn` pacing, **Speed Read (RSVP)** dialog, **inline TTS mini-player dock**, and the new **Translate this chapter** sheet (BYOK AI / Offline, Polish, Summarize, Glossary, Instructions).
+  - **Book Detail & Clean-Room Browser:** Blurred-cover `NovelDetailScreen` + `...` More Menu bento sheet, embedded Chromium/WebKit WebView on Android/iOS with 34-selector Readability chapter prose extraction + automatic WebView chapter fallback + manual `Save chapter` mode, multi-source live search (`Gutendex`, `Syosetu`, `Standard Ebooks`, `Kakuyomu`), and empty fresh installs.
 - **Audio / Read-Aloud & Ambience:**
-  - Cover-tinted Listening player with live word-by-word & paragraph highlighting, `0.75×–2.0×` speed slider, `0–1500 ms` paragraph pause control, voice picker (language/gender filters), **per-character voice mapping by alias** + "Same voice for everyone" toggle.
+  - Cover-tinted Listening player with live word-by-word & paragraph highlighting, `0.75×–3.0×` speed slider, `0–1500 ms` paragraph pause control, voice picker (language/gender filters), **per-character voice mapping by alias** + "Same voice for everyone" toggle.
   - Sleep timer (up to 12 hours, pausing automatically when paused; or `1–5` chapters).
   - Ambient soundscape mixer (`Rain`, `Fireplace`, `Soft Piano` + audio ducking toggle).
 - **Annotations, Dictionary, Translation & Spoiler-Free Recap:**
@@ -40,7 +40,7 @@ A clean-room, offline-first, cross-platform novel, ebook, and read-aloud reader 
 ## Documentation & Process Records
 
 - [docs/SPEC.md](docs/SPEC.md) — Clean-room functional specification
-- [docs/FEATURE_PARITY.md](docs/FEATURE_PARITY.md) — 60-item parity matrix with verification status
+- [docs/FEATURE_PARITY.md](docs/FEATURE_PARITY.md) — 116-item parity matrix with verification status
 - [docs/RECREATION_LOG.md](docs/RECREATION_LOG.md) — Chronological log of research, implementation, verification, and visual QA fixes
 - [SKILL.md](SKILL.md) — Repository architecture, clean-room rules, and feature workflow
 
@@ -88,15 +88,15 @@ packaging/
 lib/
   main.dart                   # Entry point & dynamic Material 3 theme wiring
   models/                     # Novel, annotations, settings, stats, backup models
-  services/                   # Pure-Dart parsers, importer, TTS, translation, recap, backup, gamification
+  services/                   # Pure-Dart parsers, importer, search, TTS, translation, recap, backup, gamification
   state/app_controller.dart   # Central ChangeNotifier state orchestration
-  theme/app_theme.dart        # 8 paper themes & accent swatches
+  theme/app_theme.dart        # 9 paper themes & accent swatches
   ui/
     home_shell.dart           # Customizable floating dock, + FAB, & circular-cover mini-player
-    screens/                  # Library, Discover, Detail, Reader, Listening, Notebook/Vocab, Stats, Achievements, Settings
-    widgets/                  # BookCover renderer & shared ImportSheet
+    screens/                  # Library, Discover, Browser, Detail, Reader, Listening, Notebook/Vocab, Stats, Achievements, Settings
+    widgets/                  # BookCover, ImportSheet, ReaderBackground, ReaderDisplaySheet, ReaderTranslateSheet, WebViewHtmlLoader
 test/
-  services_test.dart          # 18 unit tests covering services & documented edge cases
+  services_test.dart          # 32 unit tests covering services, scraping, reader settings, & edge cases
   widget_test.dart            # Integration test traversing core UI flows
 ```
 
@@ -104,8 +104,8 @@ test/
 
 ## Verification Summary
 
-- **Automated tests:** `19/19` passing (unit tests for EPUB/TXT/URL import, update merge safety, term replacement, dictionary, glossary/polish, spoiler-free horizon guarantee, character voice resolution, sleep timer, books-only backup safety, 9×9 ranks, 55 badges, hidden categories, `12pt` font minimum, OPDS security, plus end-to-end widget test at `412×915`).
+- **Automated tests:** `33/33` passing (`flutter test` covering EPUB/TXT/URL import, Readability chapter extraction, search APIs, translation/summarization, spoiler-free recap, TTS/voices/sleep timer, backup safety, 9×9 ranks, 55 badges, `v1.4.0` reader settings/contrast helper, plus end-to-end widget test at `412×915`).
+- **Static analysis:** `flutter analyze --no-fatal-infos` — 0 errors, 0 non-deprecation warnings.
 - **Web build:** `flutter build web --release` (including WASM dry-run) succeeded.
-- **Android build:** `flutter build apk --debug` succeeded (`build/app/outputs/flutter-apk/app-debug.apk`).
-- **Visual QA:** Verified desktop (`1280×712`) and mobile (`412×880`) layouts in headless Chrome via Flutter Web with zero console errors.
+- **Visual QA:** Verified on mobile (`412×880`) in headless Chrome via Flutter Web with zero console errors.
 - **CI Installers:** Built on GitHub Actions across `ubuntu-latest`, `windows-latest`, and `macos-latest` (Android APKs/AAB, Windows Setup `.exe`/portable `.zip`, Linux `AppImage`/`.deb`/`.tar.gz`, iOS unsigned `.ipa`, Web `.zip`).

@@ -83,12 +83,40 @@ void main() {
       findsOneWidget,
     );
 
-    // Toggle reader chrome and back to HomeShell
+    // Toggle reader chrome (new 5-item bottom bar + Display 3-tab sheet + Translate sheet) and return to HomeShell
     await tester.tap(find.textContaining('Three delicate rings'));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-    expect(find.text('Speed Read'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.arrow_back));
+    expect(find.text('Bookmark'), findsOneWidget);
+    expect(find.text('Notes'), findsOneWidget);
+    expect(find.text('Listen'), findsOneWidget);
+    expect(find.text('Chapters'), findsOneWidget);
+    expect(find.text('Display'), findsOneWidget);
+    expect(find.text('Auto-turn'), findsOneWidget);
+
+    await tester.tap(find.text('Display'));
+    await tester.pumpAndSettle();
+    expect(find.text('Text'), findsOneWidget);
+    expect(find.text('Look'), findsOneWidget);
+    expect(find.text('Reading'), findsOneWidget);
+    await tester.tap(find.text('Look'));
+    await tester.pumpAndSettle();
+    expect(find.text('Void'), findsOneWidget);
+    expect(find.text('Parchment'), findsOneWidget);
+    await tester.tap(find.text('Reading'));
+    await tester.pumpAndSettle();
+    expect(find.text('Page effect'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Translate this chapter'));
+    await tester.pumpAndSettle();
+    expect(find.text('Translate this chapter'), findsWidgets);
+    expect(find.text('Summarize'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
 
     // Stats tab

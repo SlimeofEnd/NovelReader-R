@@ -40,11 +40,18 @@ class TranslationService {
     required ReaderSettings settings,
     List<GlossaryEntry> glossary = const [],
     bool polish = false,
+    bool offlineOnly = false,
+    String? targetLanguageOverride,
+    String instructions = '',
   }) async {
     final activeGlossary =
         glossary.where((g) => !g.ignored && g.sourceTerm.isNotEmpty).toList();
+    final targetLang = (targetLanguageOverride?.trim().isNotEmpty ?? false)
+        ? targetLanguageOverride!.trim()
+        : settings.targetLanguage;
 
-    if (settings.translationProvider == TranslationProviderKind.offlineDemo ||
+    if (offlineOnly ||
+        settings.translationProvider == TranslationProviderKind.offlineDemo ||
         settings.translationApiKey.trim().isEmpty) {
       var mapped = text;
       for (final g in activeGlossary) {
@@ -53,7 +60,7 @@ class TranslationService {
           g.targetTerm,
         );
       }
-      final modeTag = polish ? 'Polished (offline)' : '→ ${settings.targetLanguage}';
+      final modeTag = polish ? 'Polished (offline)' : '→ $targetLang';
       return TranslationResult(
         translatedText: '[$modeTag] $mapped',
         providerLabel: TranslationProviderKind.offlineDemo.label,
@@ -70,12 +77,15 @@ class TranslationService {
     final systemPrompt = StringBuffer()
       ..writeln(
         polish
-            ? 'Polish the following translated fiction paragraph into fluent, natural ${settings.targetLanguage} prose while preserving meaning.'
-            : 'Translate the following fiction paragraph into natural ${settings.targetLanguage}. Return only the translation.',
+            ? 'Polish the following translated fiction paragraph into fluent, natural $targetLang prose while preserving meaning.'
+            : 'Translate the following fiction paragraph into natural $targetLang. Return only the translation.',
       );
     final glossaryBlock = buildGlossaryPrompt(activeGlossary);
     if (glossaryBlock.isNotEmpty) {
       systemPrompt.writeln(glossaryBlock);
+    }
+    if (instructions.trim().isNotEmpty) {
+      systemPrompt.writeln('Additional style instructions:\n${instructions.trim()}');
     }
 
     final body = <String, dynamic>{
@@ -92,30 +102,76 @@ class TranslationService {
       body['reasoning_effort'] = settings.aiReasoningEffort;
     }
 
-    final res = await client.post(
-      Uri.parse(endpoint),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ${settings.translationApiKey.trim()}',
-      },
-      body: jsonEncode(body),
-    );
+    final res = await client
+        .post(
+          Uri.parse(endpoint),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ${settings.translationApiKey.trim()}',
+          },
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 25));
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw StateError('Translation provider returned HTTP ${res.statusCode}.');
     }
     final data = jsonDecode(res.body) as Map<String, dynamic>;
     final choices = data['choices'] as List<dynamic>? ?? [];
-    final message = choices.isNotEmpty
-        ? (choices.first as Map<String, dynamic>)['message'] as Map<String, dynamic>?
+    final first = choices.isNotEmpty ? choices.first : null;
+    final message = first is Map<String, dynamic>
+        ? first['message'] as Map<String, dynamic>?
         : null;
-    final content = (message?['content'] as String?)?.trim() ?? text;
+    final content = (message?['content'] as String?)?.trim();
+    if (content == null || content.isEmpty) {
+      throw StateError('Translation provider returned an empty response.');
+    }
 
     return TranslationResult(
       translatedText: content,
       providerLabel: settings.translationProvider.label,
       polished: polish,
     );
+  }
+
+  /// Summarizes a chapter using either local extractive sentences (zero network)
+  /// or the user's configured BYOK AI provider.
+  Future<String> summarizeChapter({
+    required String chapterTitle,
+    required List<String> paragraphs,
+    required ReaderSettings settings,
+    bool offlineOnly = false,
+  }) async {
+    final nonEmpty = paragraphs.where((p) => p.trim().isNotEmpty).toList();
+    if (nonEmpty.isEmpty) return 'No text available in this chapter to summarize.';
+
+    if (offlineOnly ||
+        settings.translationProvider == TranslationProviderKind.offlineDemo ||
+        settings.translationApiKey.trim().isEmpty) {
+      final first = nonEmpty.first.trim();
+      final mid = nonEmpty.length > 2 ? nonEmpty[nonEmpty.length ~/ 2].trim() : null;
+      final last = nonEmpty.length > 1 ? nonEmpty.last.trim() : null;
+      final bullets = <String>[
+        '• Opening: ${_clip(first, 150)}',
+        if (mid != null) '• Mid-chapter: ${_clip(mid, 150)}',
+        if (last != null) '• Ending: ${_clip(last, 150)}',
+      ];
+      return 'Offline extractive summary of "$chapterTitle" (${nonEmpty.length} paragraphs):\n\n${bullets.join('\n\n')}';
+    }
+
+    final joined = nonEmpty.take(40).join('\n\n');
+    final res = await translateParagraph(
+      'Summarize "$chapterTitle" in 3 concise spoiler-safe bullet points:\n\n$joined',
+      settings: settings,
+      instructions: 'Return only 3 short bullet points summarizing key events.',
+    );
+    return res.translatedText;
+  }
+
+  static String _clip(String text, int maxChars) {
+    final clean = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (clean.length <= maxChars) return clean;
+    return '${clean.substring(0, maxChars).trimRight()}…';
   }
 
   /// Sends a lightweight validation request for the configured BYOK provider.

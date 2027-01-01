@@ -834,7 +834,7 @@ class SettingsScreen extends StatelessWidget {
               palette: palette,
               onTap: () {
                 final summary =
-                    'NovelReader-R 1.3.0 · titles=${controller.activeNovels.length} · theme=${s.themePreset.name} · mode=${s.readingMode.name}';
+                    'NovelReader-R 1.4.0 · titles=${controller.activeNovels.length} · theme=${s.themePreset.name} · mode=${s.readingMode.name} · tex=${s.readerBackgroundTexture}';
                 Clipboard.setData(ClipboardData(text: summary));
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Diagnostic summary copied to clipboard.')),
@@ -848,11 +848,12 @@ class SettingsScreen extends StatelessWidget {
               palette: palette,
               onTap: () => _showInfoDialog(
                 context,
-                'What\'s New · v1.3.0 (Clean-Room)',
-                '• Real embedded Chromium/WebKit WebView browser (webview_flutter) on Android & iOS with live JS rendering, site search bars, cookies, forms, real history (< / >), reload, progress bar, and live DOM snapshot into the Add Novel / TOC parser.\n'
-                    '• Open in system browser (url_launcher) fallback on Windows, Linux, and Web.\n'
-                    '• Real multi-source live search in Discover (Project Gutenberg via Gutendex JSON API, Syosetu Narou JSON API, Standard Ebooks, Kakuyomu) plus one-tap SEARCH ON WEBSITES chips for Royal Road, Scribble Hub, AO3, Novel Updates, Wikisource, Internet Archive, and custom sources.\n'
-                    '• EPUB-backed Project Gutenberg & Standard Ebooks adapters (direct offline .epub download), Kakuyomu __NEXT_DATA__ Apollo JSON parsing, and clean empty fresh installs.',
+                'What\'s New · v1.4.0 (Clean-Room)',
+                '• Recreated Chapter Reader UI: editorial top bar, centered italic chapter title header, 5-item bottom bar (Bookmark, Notes, Listen, Chapters, Display), < CH | slider | % | CH > scrubber, Auto-turn toggle, clock & battery indicator.\n'
+                    '• New 3-tab Display bottom sheet (Text / Look / Reading) with Void theme, 11 procedural background textures (Dusk, Midnight, Slate, Ember, Forest, Rose, Vignette, Cream, Parchment, Paper, Linen), auto contrast adjustment, and Slide/Curl/Fade/Cover page effects with optional haptic feedback.\n'
+                    '• Inline TTS mini-player dock inside the reader with paragraph counter, transport controls, sleep timer, voice/speed, and warm paragraph highlight.\n'
+                    '• New Translate this chapter sheet with BYOK AI / Offline modes, Polish toggle, chapter summarization, batch translation, auto-translate, glossary, and custom instructions.\n'
+                    '• NovelDetailScreen & More Menu sheet redesign, 34-selector Readability chapter prose extraction + WebView chapter fallback, keyboard shortcuts on desktop/web, and Android 11+/iOS URL launcher compatibility.',
               ),
             ),
             _row(
@@ -882,7 +883,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Version 1.3.0 · Clean-Room Edition',
+                    'Version 1.4.0 · Clean-Room Edition',
                     style: TextStyle(
                       fontFamily: 'monospace',
                       fontSize: 11.5,

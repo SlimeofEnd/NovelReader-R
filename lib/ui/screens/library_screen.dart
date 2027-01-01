@@ -613,7 +613,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            'Library · ${c.activeNovels.length} titles',
+                            'Library · ${c.activeNovels.length} ${c.activeNovels.length == 1 ? 'title' : 'titles'}',
                             style: TextStyle(
                               color: palette.mutedText,
                               fontFamily: 'monospace',
@@ -1773,7 +1773,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         ),
                         title: const Text('All sources',
                             style: TextStyle(fontFamily: 'serif', fontSize: 16)),
-                        subtitle: Text('${c.activeNovels.length} titles',
+                        subtitle: Text('${c.activeNovels.length} ${c.activeNovels.length == 1 ? 'title' : 'titles'}',
                             style: TextStyle(
                                 color: palette.mutedText, fontSize: 12)),
                         value: _sourceFilter.isEmpty,

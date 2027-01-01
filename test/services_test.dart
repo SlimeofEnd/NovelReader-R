@@ -23,6 +23,8 @@ import 'package:novel_reader_r/services/sample_data.dart';
 import 'package:novel_reader_r/services/storage_service.dart';
 import 'package:novel_reader_r/services/term_replacer.dart';
 import 'package:novel_reader_r/services/translation_service.dart';
+import 'package:novel_reader_r/theme/app_theme.dart';
+import 'package:novel_reader_r/ui/widgets/reader_background.dart';
 import 'package:novel_reader_r/services/tts_engine.dart';
 import 'package:novel_reader_r/services/txt_parser.dart';
 import 'package:novel_reader_r/services/web_novel_importer.dart';
@@ -1155,6 +1157,116 @@ No stars broke through.
         controller.novelById('online-novel-1')!.chapters.first.paragraphs.first,
         contains('Morning light spilled'),
       );
+    });
+  });
+
+  group('Phase 18 (v1.4.0): Reader UI settings, textures, & chapter translation', () {
+    test('ReaderSettings persists v1.4.0 fields and defaults cleanly on legacy JSON', () {
+      const configured = ReaderSettings(
+        themePreset: ReaderThemePreset.voidDark,
+        fontOption: ReaderFontOption.lora,
+        readerBackgroundTexture: 'parchment',
+        pageEffect: 'fade',
+        vibrateOnPageTurn: true,
+        autoTranslateChapters: true,
+        translationInstructions: 'Keep honorifics intact.',
+        translationMode: 'polish',
+      );
+      final roundTrip = ReaderSettings.fromJson(configured.toJson());
+      expect(roundTrip.themePreset, ReaderThemePreset.voidDark);
+      expect(roundTrip.fontOption, ReaderFontOption.lora);
+      expect(roundTrip.readerBackgroundTexture, 'parchment');
+      expect(roundTrip.pageEffect, 'fade');
+      expect(roundTrip.vibrateOnPageTurn, isTrue);
+      expect(roundTrip.autoTranslateChapters, isTrue);
+      expect(roundTrip.translationInstructions, 'Keep honorifics intact.');
+      expect(roundTrip.translationMode, 'polish');
+
+      final legacy = ReaderSettings.fromJson(const {});
+      expect(legacy.readerBackgroundTexture, 'none');
+      expect(legacy.pageEffect, 'slide');
+      expect(legacy.vibrateOnPageTurn, isFalse);
+      expect(legacy.autoTranslateChapters, isFalse);
+      expect(legacy.translationInstructions, isEmpty);
+      expect(legacy.translationMode, 'translate');
+    });
+
+    test('TranslationService summarizes offline and AppController.translateChapter saves all paragraphs', () async {
+      final controller = AppController(
+        storage: StorageService(backend: InMemoryStorageBackend()),
+      );
+      await controller.init();
+      controller.addImportedNovel(
+        const Novel(
+          id: 'tr-novel-1',
+          title: 'Starlight Harbor',
+          author: 'Author',
+          synopsis: 'Synopsis',
+          sourceKind: SourceKind.importedBook,
+          chapters: [
+            Chapter(
+              id: 'tr-ch-0',
+              index: 0,
+              title: 'Chapter 1: Departure',
+              paragraphs: [
+                'Lina carried the Qi compass aboard the morning ferry.',
+                'The fog lifted to reveal three brass arches rising from the sea.',
+                'At sunset they finally anchored beneath the quiet lantern tower.',
+              ],
+            ),
+          ],
+        ),
+      );
+      controller.addGlossaryEntry(
+        const GlossaryEntry(
+          id: 'g1',
+          novelId: 'tr-novel-1',
+          sourceTerm: 'Qi',
+          targetTerm: 'Spirit Energy',
+          isManual: true,
+          locked: true,
+        ),
+      );
+
+      final count = await controller.translateChapter(
+        novelId: 'tr-novel-1',
+        chapterIndex: 0,
+        offlineOnly: true,
+        targetLanguage: 'Spanish',
+      );
+      expect(count, 3);
+      final ch = controller.novelById('tr-novel-1')!.chapters.first;
+      expect(ch.translatedParagraphs[0], contains('Spirit Energy'));
+      expect(ch.translatedParagraphs[0], contains('Spanish'));
+
+      final summary = await controller.summarizeChapter(
+        novelId: 'tr-novel-1',
+        chapterIndex: 0,
+        offlineOnly: true,
+      );
+      expect(summary, contains('Chapter 1: Departure'));
+      expect(summary, contains('Opening:'));
+      expect(summary, contains('Ending:'));
+    });
+
+    test('Void theme resolves cleanly and contrast helper flips foreground for mismatched textures', () {
+      final voidPalette = ReaderThemePalette.resolve(
+        const ReaderSettings(themePreset: ReaderThemePreset.voidDark),
+      );
+      expect(voidPalette.isDark, isTrue);
+
+      final lightSepia = ReaderThemePalette.resolve(
+        const ReaderSettings(themePreset: ReaderThemePreset.sepia),
+      );
+      expect(lightSepia.isDark, isFalse);
+
+      // Dark texture over light theme must auto-switch to dark canvas / light text.
+      final autoDark = resolveReaderCanvasPalette(lightSepia, 'dusk');
+      expect(autoDark.isDark, isTrue);
+
+      // Light texture over dark theme must auto-switch to light canvas / dark text.
+      final autoLight = resolveReaderCanvasPalette(voidPalette, 'linen');
+      expect(autoLight.isDark, isFalse);
     });
   });
 }
