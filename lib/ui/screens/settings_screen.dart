@@ -846,7 +846,7 @@ class SettingsScreen extends StatelessWidget {
               palette: palette,
               onTap: () {
                 final summary =
-                    'NovelReader-R 1.4.0 · titles=${controller.activeNovels.length} · theme=${s.themePreset.name} · mode=${s.readingMode.name} · tex=${s.readerBackgroundTexture}';
+                    'NovelReader-R 1.5.0 · titles=${controller.activeNovels.length} · theme=${s.themePreset.name} · mode=${s.readingMode.name} · tex=${s.readerBackgroundTexture}';
                 Clipboard.setData(ClipboardData(text: summary));
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Diagnostic summary copied to clipboard.')),
@@ -860,12 +860,13 @@ class SettingsScreen extends StatelessWidget {
               palette: palette,
               onTap: () => _showInfoDialog(
                 context,
-                'What\'s New · v1.4.0 (Clean-Room)',
-                '• Recreated Chapter Reader UI: editorial top bar, centered italic chapter title header, 5-item bottom bar (Bookmark, Notes, Listen, Chapters, Display), < CH | slider | % | CH > scrubber, Auto-turn toggle, clock & battery indicator.\n'
-                    '• New 3-tab Display bottom sheet (Text / Look / Reading) with Void theme, 11 procedural background textures (Dusk, Midnight, Slate, Ember, Forest, Rose, Vignette, Cream, Parchment, Paper, Linen), auto contrast adjustment, and Slide/Curl/Fade/Cover page effects with optional haptic feedback.\n'
-                    '• Inline TTS mini-player dock inside the reader with paragraph counter, transport controls, sleep timer, voice/speed, and warm paragraph highlight.\n'
-                    '• New Translate this chapter sheet with BYOK AI / Offline modes, Polish toggle, chapter summarization, batch translation, auto-translate, glossary, and custom instructions.\n'
-                    '• NovelDetailScreen & More Menu sheet redesign, 34-selector Readability chapter prose extraction + WebView chapter fallback, keyboard shortcuts on desktop/web, and Android 11+/iOS URL launcher compatibility.',
+                'What\'s New · v1.5.0 (Clean-Room)',
+                '• Real cross-platform Text-to-Speech (flutter_tts) on Android, iOS (background playback audio session), macOS, Windows, and Web SpeechSynthesis, with live Device voices selection (Linux falls back to simulation).\n'
+                    '• Unlimited offline batch chapter downloads (removed 25-chapter UI cap) with live Cancel control and updated More Menu / Download labels.\n'
+                    '• Per-novel sharded offline storage (novelreader_r_meta_v2 + per-novel shards) with automatic migration from legacy single-key saves and orphan shard cleanup.\n'
+                    '• Account-free encrypted cross-device sync (AES-256-GCM + PBKDF2-HMAC-SHA256) via clipboard bundle transfer or optional self-hosted HTTPS/LAN PUT/GET endpoints.\n'
+                    '• Free escalating 7-day daily check-in reward sheet on the Library Reading Lamp (+20 to +150 XP), built-in Vocabulary quiz mini-game, and Discover POPULAR GENRES chips.\n'
+                    '• Zero "Pro" feature locks, ads, coins, or mandatory sign-up.',
               ),
             ),
             _row(
@@ -876,7 +877,7 @@ class SettingsScreen extends StatelessWidget {
               onTap: () => _showInfoDialog(
                 context,
                 'Licenses & Clean-Room Notice',
-                'NovelReader-R is built in Flutter/Dart with archive, xml, http, shared_preferences, file_picker, intl, webview_flutter, and url_launcher.\n\n'
+                'NovelReader-R is built in Flutter/Dart with archive, xml, http, shared_preferences, file_picker, intl, webview_flutter, url_launcher, flutter_tts, and cryptography.\n\n'
                     'Clean-room implementation authored from scratch based on public functional specifications only. No proprietary binaries, code, logos, or assets are included.',
               ),
             ),
@@ -895,7 +896,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Version 1.4.0 · Clean-Room Edition',
+                    'Version 1.5.0 · Clean-Room Edition',
                     style: TextStyle(
                       fontFamily: 'monospace',
                       fontSize: 11.5,
