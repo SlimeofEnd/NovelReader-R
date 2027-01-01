@@ -58,6 +58,14 @@ class GamificationService {
       '${dt.month.toString().padLeft(2, '0')}-'
       '${dt.day.toString().padLeft(2, '0')}';
 
+  /// Escalating 7-day daily check-in XP rewards (free, zero ads, zero coins).
+  static const List<int> dailyRewardXpSchedule = [20, 30, 45, 60, 80, 100, 150];
+
+  static int rewardXpForDay(int streakDay) {
+    final idx = (streakDay - 1).clamp(0, 9999) % dailyRewardXpSchedule.length;
+    return dailyRewardXpSchedule[idx];
+  }
+
   static int computeXp(ReadingActivity activity, {int highlights = 0, int vocab = 0}) {
     final minutes = ((activity.totalSecondsRead + activity.totalSecondsListened) / 60).floor();
     final wordXp = activity.totalWordsRead ~/ 100;
@@ -66,7 +74,8 @@ class GamificationService {
         activity.totalChaptersCompleted * 20 +
         highlights * 5 +
         activity.vocabReviews * 3 +
-        vocab * 4;
+        vocab * 4 +
+        activity.bonusXp;
   }
 
   /// Computes 9 ranks × 9 levels (81 tiers total).

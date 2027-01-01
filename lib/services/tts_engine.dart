@@ -136,12 +136,12 @@ class VoiceCatalog {
       sizeMb: 0,
     ),
     VoiceProfile(
-      id: 'online-cast-beta',
-      name: 'Studio Cast (Beta)',
+      id: 'online-cast-neural',
+      name: 'Neural Cast',
       languageCode: 'en-US',
       languageLabel: 'English (US)',
       gender: VoiceGender.neutral,
-      style: 'Online multi-voice adapter',
+      style: 'High-quality neural voice (BYOK or device)',
       isOffline: false,
       sizeMb: 0,
     ),
@@ -254,7 +254,7 @@ class SimulatedTtsEngine {
   }) {
     _wordTimer?.cancel();
     _paragraphIndex = paragraphIndex;
-    _rate = rate.clamp(0.75, 2.0);
+    _rate = rate.clamp(0.75, 3.0);
     _paragraphPauseMs = paragraphPauseMs.clamp(0, 1500);
     _currentWords = text
         .trim()

@@ -12,24 +12,65 @@ class ListeningScreen extends StatelessWidget {
 
   void _showVoicePicker(BuildContext context) {
     VoiceGender? genderFilter;
+    var loadingVoices = controller.deviceVoices.isEmpty;
+    var requestedVoices = false;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
+          if (!requestedVoices) {
+            requestedVoices = true;
+            controller.refreshDeviceVoices().whenComplete(() {
+              if (ctx.mounted) {
+                setSheetState(() => loadingVoices = false);
+              }
+            });
+          }
           final filtered = VoiceCatalog.voices
               .where((v) => genderFilter == null || v.gender == genderFilter)
               .toList();
+          final deviceVoices =
+              genderFilter == null ? controller.deviceVoices : const [];
           return SizedBox(
-            height: MediaQuery.of(ctx).size.height * 0.68,
+            height: MediaQuery.of(ctx).size.height * 0.72,
             child: Padding(
               padding: const EdgeInsets.all(20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Voices',
-                    style: TextStyle(fontFamily: 'serif', fontSize: 22, fontWeight: FontWeight.w600),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Voices',
+                          style: TextStyle(
+                            fontFamily: 'serif',
+                            fontSize: 22,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (loadingVoices)
+                        const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      else
+                        IconButton(
+                          tooltip: 'Refresh device voices',
+                          icon: const Icon(Icons.refresh_rounded, size: 20),
+                          onPressed: () {
+                            setSheetState(() => loadingVoices = true);
+                            controller.refreshDeviceVoices().whenComplete(() {
+                              if (ctx.mounted) {
+                                setSheetState(() => loadingVoices = false);
+                              }
+                            });
+                          },
+                        ),
+                    ],
                   ),
                   const SizedBox(height: 8),
                   Wrap(
@@ -67,31 +108,75 @@ class ListeningScreen extends StatelessWidget {
                   ),
                   const Divider(),
                   Expanded(
-                    child: ListView.builder(
-                      itemCount: filtered.length,
-                      itemBuilder: (_, i) {
-                        final v = filtered[i];
-                        final selected = controller.settings.selectedVoiceId == v.id;
-                        return ListTile(
-                          leading: Icon(
-                            v.isOffline ? Icons.offline_pin_outlined : Icons.cloud_outlined,
+                    child: ListView(
+                      children: [
+                        if (deviceVoices.isNotEmpty) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6, bottom: 4),
+                            child: Text(
+                              'DEVICE VOICES (${deviceVoices.length})',
+                              style: const TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 10.5,
+                                letterSpacing: 1.2,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
-                          title: Text('${v.name} · ${v.languageLabel}'),
-                          subtitle: Text(
-                            '${v.style} · ${v.gender.name}'
-                            '${v.sizeMb > 0 ? " · ${v.sizeMb} MB" : ""}',
+                          for (final dv in deviceVoices.take(40))
+                            ListTile(
+                              leading: const Icon(Icons.record_voice_over_outlined),
+                              title: Text(dv.name),
+                              subtitle: Text(
+                                dv.locale.isNotEmpty
+                                    ? '${dv.locale} · On-device audio'
+                                    : 'On-device audio',
+                              ),
+                              trailing: controller.settings.selectedVoiceId == dv.id
+                                  ? const Icon(Icons.check_circle)
+                                  : const Icon(Icons.radio_button_unchecked),
+                              onTap: () {
+                                controller.updateSettings(
+                                  controller.settings.copyWith(selectedVoiceId: dv.id),
+                                );
+                                Navigator.pop(ctx);
+                              },
+                            ),
+                          const Divider(),
+                        ],
+                        const Padding(
+                          padding: EdgeInsets.only(top: 6, bottom: 4),
+                          child: Text(
+                            'VOICE PROFILES',
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 10.5,
+                              letterSpacing: 1.2,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                          trailing: selected
-                              ? const Icon(Icons.check_circle)
-                              : const Icon(Icons.radio_button_unchecked),
-                          onTap: () {
-                            controller.updateSettings(
-                              controller.settings.copyWith(selectedVoiceId: v.id),
-                            );
-                            Navigator.pop(ctx);
-                          },
-                        );
-                      },
+                        ),
+                        for (final v in filtered)
+                          ListTile(
+                            leading: Icon(
+                              v.isOffline ? Icons.offline_pin_outlined : Icons.cloud_outlined,
+                            ),
+                            title: Text('${v.name} · ${v.languageLabel}'),
+                            subtitle: Text(
+                              '${v.style} · ${v.gender.name}'
+                              '${v.sizeMb > 0 ? " · ${v.sizeMb} MB" : ""}',
+                            ),
+                            trailing: controller.settings.selectedVoiceId == v.id
+                                ? const Icon(Icons.check_circle)
+                                : const Icon(Icons.radio_button_unchecked),
+                            onTap: () {
+                              controller.updateSettings(
+                                controller.settings.copyWith(selectedVoiceId: v.id),
+                              );
+                              Navigator.pop(ctx);
+                            },
+                          ),
+                      ],
                     ),
                   ),
                 ],

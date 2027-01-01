@@ -1,11 +1,13 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/pill_app_bar.dart';
 
-/// Dedicated Vocabulary & Flashcards screen with pill segmented toggle
-/// matching the reference empty & caught-up states.
+/// Dedicated Vocabulary, Flashcards & Quiz Mini-Game screen with pill segmented
+/// toggle matching the reference empty & caught-up states.
 class VocabularyScreen extends StatefulWidget {
   const VocabularyScreen({
     super.key,
@@ -22,8 +24,12 @@ class VocabularyScreen extends StatefulWidget {
 
 class _VocabularyScreenState extends State<VocabularyScreen> {
   late bool _flashcardsMode;
+  bool _quizMode = false;
   int _cardIndex = 0;
   bool _showBack = false;
+  int _quizScore = 0;
+  int _quizAttempted = 0;
+  String? _quizFeedback;
 
   @override
   void initState() {
@@ -139,7 +145,9 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
             child: Column(
               children: [
                 PillAppBar(
-                  title: _flashcardsMode ? 'Flashcards' : 'Vocabulary',
+                  title: _quizMode
+                      ? 'Vocab quiz'
+                      : (_flashcardsMode ? 'Flashcards' : 'Vocabulary'),
                   palette: palette,
                   trailing: Container(
                     padding: const EdgeInsets.all(4),
@@ -161,18 +169,33 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                         _modeIcon(
                           icon: Icons.text_fields_rounded,
                           tooltip: 'Vocabulary list',
-                          selected: !_flashcardsMode,
+                          selected: !_flashcardsMode && !_quizMode,
                           palette: palette,
-                          onTap: () => setState(() => _flashcardsMode = false),
+                          onTap: () => setState(() {
+                            _flashcardsMode = false;
+                            _quizMode = false;
+                          }),
                         ),
                         _modeIcon(
                           icon: Icons.style_outlined,
                           tooltip: 'Flashcards',
-                          selected: _flashcardsMode,
+                          selected: _flashcardsMode && !_quizMode,
                           palette: palette,
                           onTap: () => setState(() {
                             _flashcardsMode = true;
+                            _quizMode = false;
                             _showBack = false;
+                          }),
+                        ),
+                        _modeIcon(
+                          icon: Icons.quiz_outlined,
+                          tooltip: 'Mini-game quiz',
+                          selected: _quizMode,
+                          palette: palette,
+                          onTap: () => setState(() {
+                            _quizMode = true;
+                            _flashcardsMode = false;
+                            _quizFeedback = null;
                           }),
                         ),
                       ],
@@ -180,9 +203,11 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                   ),
                 ),
                 Expanded(
-                  child: _flashcardsMode
-                      ? _buildFlashcards(dueCards, palette, scale)
-                      : _buildWordList(cards, palette, scale),
+                  child: _quizMode
+                      ? _buildQuiz(cards, palette, scale)
+                      : (_flashcardsMode
+                          ? _buildFlashcards(dueCards, palette, scale)
+                          : _buildWordList(cards, palette, scale)),
                 ),
               ],
             ),
@@ -507,6 +532,193 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
                 ),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuiz(
+    List cards,
+    ReaderThemePalette palette,
+    double scale,
+  ) {
+    final darkOnAccent = palette.accent.computeLuminance() > 0.35
+        ? const Color(0xFF1A1510)
+        : Colors.white;
+    if (cards.length < 2) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.quiz_outlined,
+                  size: 46, color: palette.mutedText.withValues(alpha: 0.7)),
+              const SizedBox(height: 16),
+              Text(
+                'Save at least 2 words to play',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'serif',
+                  fontSize: 21 * scale,
+                  color: palette.text,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Look up words in the reader dictionary and save them as flashcards to launch the multiple-choice vocabulary mini-game.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: palette.mutedText,
+                  fontSize: 13.5 * scale,
+                  height: 1.45,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final idx = _cardIndex.clamp(0, cards.length - 1);
+    final target = cards[idx];
+    final distractors = cards.where((c) => c.id != target.id).toList()
+      ..shuffle(Random(idx + _quizAttempted));
+    final choices = [target, ...distractors.take(3)]
+      ..shuffle(Random(idx + _quizScore + 11));
+
+    return Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Text(
+                'Score: $_quizScore / $_quizAttempted',
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  color: palette.accent,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const Spacer(),
+              TextButton(
+                onPressed: () => setState(() {
+                  _quizScore = 0;
+                  _quizAttempted = 0;
+                  _quizFeedback = null;
+                }),
+                child: const Text('Reset'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: palette.border),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  'WHAT DOES THIS WORD MEAN?',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    letterSpacing: 1.4,
+                    color: palette.mutedText,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  target.word,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'serif',
+                    fontSize: 28 * scale,
+                    fontWeight: FontWeight.w600,
+                    color: palette.text,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Expanded(
+            child: ListView.separated(
+              itemCount: choices.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (_, i) {
+                final opt = choices[i];
+                return SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.tonal(
+                    style: FilledButton.styleFrom(
+                      alignment: Alignment.centerLeft,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: () {
+                      final correct = opt.id == target.id;
+                      widget.controller.reviewVocabCard(
+                        target.id,
+                        quality: correct ? 2 : 0,
+                      );
+                      setState(() {
+                        _quizAttempted++;
+                        if (correct) _quizScore++;
+                        _quizFeedback = correct
+                            ? 'Correct! "${target.word}" saved as mastered.'
+                            : 'Not quite — "${target.word}": ${target.definition}';
+                        _cardIndex = (idx + 1) % cards.length;
+                      });
+                    },
+                    child: Text(
+                      opt.definition,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13.5 * scale),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          if (_quizFeedback != null)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: palette.accent.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                _quizFeedback!,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: palette.text,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          const SizedBox(height: 8),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: palette.accent,
+              foregroundColor: darkOnAccent,
+            ),
+            onPressed: () => setState(() => _quizMode = false),
+            child: const Text('Back to list'),
           ),
         ],
       ),

@@ -21,18 +21,22 @@ A clean-room, offline-first, cross-platform novel, ebook, and read-aloud reader 
   - **4 Reading Modes & Inline Listening Dock:** `Scroll`, `Pages`, `Paper Curl`, and wide-screen `Dual Page`, preserving paragraph position across modes, `Auto-turn` pacing, **Speed Read (RSVP)** dialog, **inline TTS mini-player dock**, and the new **Translate this chapter** sheet (BYOK AI / Offline, Polish, Summarize, Glossary, Instructions).
   - **Book Detail & Clean-Room Browser:** Blurred-cover `NovelDetailScreen` + `...` More Menu bento sheet, embedded Chromium/WebKit WebView on Android/iOS with 34-selector Readability chapter prose extraction + automatic WebView chapter fallback + manual `Save chapter` mode, multi-source live search (`Gutendex`, `Syosetu`, `Standard Ebooks`, `Kakuyomu`), and empty fresh installs.
 - **Audio / Read-Aloud & Ambience:**
-  - Cover-tinted Listening player with live word-by-word & paragraph highlighting, `0.75×–3.0×` speed slider, `0–1500 ms` paragraph pause control, voice picker (language/gender filters), **per-character voice mapping by alias** + "Same voice for everyone" toggle.
+  - Real cross-platform TTS via `flutter_tts` (`NativeTtsBridge`) on Android, iOS (`AVAudioSession` playback category), macOS, Windows, and Web SpeechSynthesis (Linux & headless tests fall back cleanly to `SimulatedTtsEngine`).
+  - Cover-tinted Listening player with live word-by-word & paragraph highlighting, `0.75×–3.0×` speed slider, `0–1500 ms` paragraph pause control, real OS/browser **Device voices** + voice profiles (language/gender filters, zero "Pro" lock), **per-character voice mapping by alias** + "Same voice for everyone" toggle.
   - Sleep timer (up to 12 hours, pausing automatically when paused; or `1–5` chapters).
   - Ambient soundscape mixer (`Rain`, `Fireplace`, `Soft Piano` + audio ducking toggle).
 - **Annotations, Dictionary, Translation & Spoiler-Free Recap:**
   - 4-color highlights (`Amber`, `Mint`, `Sky`, `Rose`) + notes, named bookmarks, per-book Markdown Notebook export.
-  - Offline starter dictionary with recursive tap-a-word lookup + Vocabulary flashcards & multiple-choice quiz mini-game.
+  - Offline starter dictionary with recursive tap-a-word lookup + Vocabulary flashcards & built-in **multiple-choice quiz mini-game**.
   - Per-novel **Term Replacement** engine applied to both display and TTS, with `.txt` (`word=replacement`) import/export.
   - Pluggable **BYOK Translation** (OpenAI-compatible, Gemini, DeepSeek, Groq, plus offline demo), **Polish** mode, **Bilingual** stacked view, translated title/synopsis toggle, and **manual-only glossary** with locking and multi-select delete.
   - Strictly spoiler-free **Story so far** recap, Welcome Back card, People & Places tracker, and Q&A grounded exclusively at `<= currentChapterIndex`.
-- **Stats, Gamification & Data Safety:**
-  - Daily goal, streaks, period summary sentences (`Week`, `Month`, `Year`, `All`), daily minutes bar chart, **9 Ranks × 9 Levels**, **55 Achievement Badges**, and **Year in Reading** summary card. Hidden categories are excluded from stats.
+- **Stats, Gamification, Unlimited Downloads & Data Safety:**
+  - **Free daily check-in rewards** (7-day escalating XP ladder on the Library Reading Lamp, zero ads/coins), daily goal, streaks, period summary sentences (`Week`, `Month`, `Year`, `All`), daily minutes bar chart, **9 Ranks × 9 Levels**, **55 Achievement Badges**, and **Year in Reading** summary card. Hidden categories are excluded from stats.
+  - **Unlimited chapter downloads** with live `Cancel` button + **per-novel sharded offline storage** (`novelreader_r_meta_v2` + `novelreader_r_novel_<id>`) with automatic migration from legacy single-key saves.
   - Single-file **JSON Backup & Restore** (`Merge` and scope-safe `Replace` — a books-only backup never clears web novels, and API keys are excluded from backups).
+  - **Account-free encrypted cross-device sync** (`AES-256-GCM` + `PBKDF2-HMAC-SHA256` via `cryptography`) using encrypted clipboard bundles or optional self-hosted HTTPS/LAN PUT/GET endpoints.
+  - **Discover `POPULAR GENRES`** quick-search chips across 17 popular web-novel genres.
 - **Adapter Hub:** Clean interfaces for future native/codec and self-hosted extensions (`PDF/MOBI/DOCX`, `CBZ/CBR/CBT` comics, `M4B/MP3` audiobooks, `OPDS/Calibre/Komga/Kavita` with HTTPS-for-remote validation, `Project Gutenberg`, and `KOReader`/cloud sync).
 
 ---
@@ -40,7 +44,7 @@ A clean-room, offline-first, cross-platform novel, ebook, and read-aloud reader 
 ## Documentation & Process Records
 
 - [docs/SPEC.md](docs/SPEC.md) — Clean-room functional specification
-- [docs/FEATURE_PARITY.md](docs/FEATURE_PARITY.md) — 116-item parity matrix with verification status
+- [docs/FEATURE_PARITY.md](docs/FEATURE_PARITY.md) — 124-item parity matrix with verification status
 - [docs/RECREATION_LOG.md](docs/RECREATION_LOG.md) — Chronological log of research, implementation, verification, and visual QA fixes
 - [SKILL.md](SKILL.md) — Repository architecture, clean-room rules, and feature workflow
 
@@ -88,15 +92,15 @@ packaging/
 lib/
   main.dart                   # Entry point & dynamic Material 3 theme wiring
   models/                     # Novel, annotations, settings, stats, backup models
-  services/                   # Pure-Dart parsers, importer, search, TTS, translation, recap, backup, gamification
+  services/                   # Pure-Dart parsers, importer, search, TTS (native+sim), sync (AES-256-GCM), sharded storage, translation, recap, backup, gamification
   state/app_controller.dart   # Central ChangeNotifier state orchestration
   theme/app_theme.dart        # 9 paper themes & accent swatches
   ui/
     home_shell.dart           # Customizable floating dock, + FAB, & circular-cover mini-player
-    screens/                  # Library, Discover, Browser, Detail, Reader, Listening, Notebook/Vocab, Stats, Achievements, Settings
+    screens/                  # Library, Discover, Browser, Detail, Reader, Listening, Notebook/Vocab, Stats, Achievements, Sync, Settings
     widgets/                  # BookCover, ImportSheet, ReaderBackground, ReaderDisplaySheet, ReaderTranslateSheet, WebViewHtmlLoader
 test/
-  services_test.dart          # 32 unit tests covering services, scraping, reader settings, & edge cases
+  services_test.dart          # 36 unit tests covering services, scraping, sync, storage, TTS, rewards, reader settings, & edge cases
   widget_test.dart            # Integration test traversing core UI flows
 ```
 
@@ -104,8 +108,8 @@ test/
 
 ## Verification Summary
 
-- **Automated tests:** `33/33` passing (`flutter test` covering EPUB/TXT/URL import, Readability chapter extraction, search APIs, translation/summarization, spoiler-free recap, TTS/voices/sleep timer, backup safety, 9×9 ranks, 55 badges, `v1.4.0` reader settings/contrast helper, plus end-to-end widget test at `412×915`).
-- **Static analysis:** `flutter analyze --no-fatal-infos` — 0 errors, 0 non-deprecation warnings.
-- **Web build:** `flutter build web --release` (including WASM dry-run) succeeded.
-- **Visual QA:** Verified on mobile (`412×880`) in headless Chrome via Flutter Web with zero console errors.
+- **Automated tests:** `37/37` passing (`flutter test` covering EPUB/TXT/URL import, Readability chapter extraction, search APIs, translation/summarization, spoiler-free recap, TTS/voices/sleep timer, sharded storage migration/GC, AES-256-GCM encrypted sync, daily check-in rewards, unlimited batch downloads & cancel, backup safety, 9×9 ranks, 55 badges, `v1.4.0` reader settings/contrast helper, plus end-to-end widget test at `412×915`).
+- **Static analysis:** `flutter analyze --no-fatal-infos` — 0 errors, 0 warnings.
+- **Web build:** `flutter build web --release` succeeded (JS release bundle verified; upstream `flutter_tts 4.2.5` emits 3 WASM dry-run warnings).
+- **Visual QA:** Verified on mobile (`412×880`) in headless Chrome via Flutter Web with zero console errors across Library, Daily check-in reward sheet, Discover `POPULAR GENRES`, and `Cross-device sync` screen (plus Reader/NovelDetail/Settings from prior phases).
 - **CI Installers:** Built on GitHub Actions across `ubuntu-latest`, `windows-latest`, and `macos-latest` (Android APKs/AAB, Windows Setup `.exe`/portable `.zip`, Linux `AppImage`/`.deb`/`.tar.gz`, iOS unsigned `.ipa`, Web `.zip`).

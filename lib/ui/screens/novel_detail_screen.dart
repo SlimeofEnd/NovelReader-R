@@ -116,7 +116,7 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
     }
   }
 
-  Future<void> _handleDownloadPending(Novel novel) async {
+  Future<void> _handleDownloadPending(Novel novel, {bool all = true}) async {
     if (_downloading) return;
     final pending = _pendingOnlineCount(novel);
     if (pending == 0) {
@@ -128,11 +128,12 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
     setState(() {
       _downloading = true;
       _downloadDone = 0;
-      _downloadTotal = pending > 25 ? 25 : pending;
+      _downloadTotal = all ? pending : (pending > 25 ? 25 : pending);
     });
     final res = await widget.controller.downloadChaptersBatch(
       novel.id,
       limit: 25,
+      all: all,
       onProgress: (done, total) {
         if (mounted) {
           setState(() {
@@ -144,11 +145,16 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
     );
     if (!mounted) return;
     setState(() => _downloading = false);
-    final suffix = res.failed > 0
+    final cancelNote = res.cancelled ? ' (cancelled)' : '';
+    final failNote = res.failed > 0
         ? ' (${res.failed} failed — open in reader for browser fallback)'
         : '';
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Downloaded ${res.downloaded} chapter(s)$suffix.')),
+      SnackBar(
+        content: Text(
+          'Downloaded ${res.downloaded} chapter(s)$cancelNote$failNote.',
+        ),
+      ),
     );
   }
 
@@ -1148,7 +1154,7 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
                       _SheetActionRow(
                         palette: palette,
                         icon: Icons.downloading_rounded,
-                        label: 'Download chapters',
+                        label: 'Download all chapters',
                         subtitle: pendingCount > 0
                             ? '$pendingCount online chapter(s) pending'
                             : 'All chapters saved offline',
@@ -2583,12 +2589,33 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
                                 AlwaysStoppedAnimation<Color>(palette.accent),
                           ),
                           const SizedBox(height: 4),
-                          Text(
-                            'Downloading chapters $_downloadDone / $_downloadTotal...',
-                            style: TextStyle(
-                              color: palette.mutedText,
-                              fontSize: 11.5,
-                            ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Downloading chapters $_downloadDone / $_downloadTotal...',
+                                  style: TextStyle(
+                                    color: palette.mutedText,
+                                    fontSize: 11.5,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 0,
+                                  ),
+                                ),
+                                onPressed:
+                                    widget.controller.cancelBatchDownload,
+                                child: const Text(
+                                  'Cancel',
+                                  style: TextStyle(fontSize: 12),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                         const SizedBox(height: 16),
@@ -2852,7 +2879,7 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
                       tooltip: _downloading
                           ? 'Downloading $_downloadDone/$_downloadTotal'
                           : (pendingCount > 0
-                              ? 'Download next 25 chapters ($pendingCount pending)'
+                              ? 'Download all chapters ($pendingCount pending)'
                               : 'All chapters saved offline'),
                       icon: Icons.cloud_download_outlined,
                       iconColor:

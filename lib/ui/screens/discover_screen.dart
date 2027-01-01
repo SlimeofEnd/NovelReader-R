@@ -751,6 +751,57 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 ),
               ),
             ),
+            const SizedBox(height: 12),
+            Text(
+              'POPULAR GENRES',
+              style: TextStyle(
+                color: palette.mutedText,
+                fontFamily: 'monospace',
+                fontSize: 10.5,
+                letterSpacing: 1.4,
+              ),
+            ),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final genre in const [
+                    'Progression Fantasy',
+                    'Cultivation',
+                    'Xianxia',
+                    'Wuxia',
+                    'Xuanhuan',
+                    'LitRPG',
+                    'GameLit',
+                    'Isekai',
+                    'Reincarnation',
+                    'Fantasy',
+                    'Romance',
+                    'Sci-Fi',
+                    'Fanfiction',
+                    'Thriller',
+                    'Horror',
+                    'Slice of Life',
+                    'Adventure',
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ActionChip(
+                        label: Text(
+                          genre,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () {
+                          _searchCtrl.text = genre;
+                          unawaited(_runWebSearch(genre));
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
             if (_query.trim().length >= 2) ...[
               const SizedBox(height: 12),
               Text(

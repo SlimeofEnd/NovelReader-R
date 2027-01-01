@@ -21,6 +21,7 @@ import 'package:novel_reader_r/services/novel_search_service.dart';
 import 'package:novel_reader_r/services/recap_service.dart';
 import 'package:novel_reader_r/services/sample_data.dart';
 import 'package:novel_reader_r/services/storage_service.dart';
+import 'package:novel_reader_r/services/sync_service.dart';
 import 'package:novel_reader_r/services/term_replacer.dart';
 import 'package:novel_reader_r/services/translation_service.dart';
 import 'package:novel_reader_r/theme/app_theme.dart';
@@ -1267,6 +1268,226 @@ No stars broke through.
       // Light texture over dark theme must auto-switch to light canvas / dark text.
       final autoLight = resolveReaderCanvasPalette(voidPalette, 'linen');
       expect(autoLight.isDark, isFalse);
+    });
+  });
+
+  group('Phase 19 Play Store parity features', () {
+    test('StorageService auto-migrates legacy single-key state, shards per novel, GCs orphans, and clears cleanly', () async {
+      final backend = InMemoryStorageBackend();
+      final legacyPayload = {
+        'novels': [
+          {'id': 'n1', 'title': 'Book One', 'chapters': <dynamic>[]},
+          {'id': 'n2', 'title': 'Book Two', 'chapters': <dynamic>[]},
+        ],
+        'settings': <String, dynamic>{},
+      };
+      await backend.writeString(
+        StorageService.legacyStateKey,
+        jsonEncode(legacyPayload),
+      );
+
+      final storage = StorageService(backend: backend);
+      final loaded = await storage.loadState();
+      expect(loaded, isNotNull);
+      expect((loaded!['novels'] as List).length, 2);
+      // Legacy key removed after migration into meta + per-novel shards.
+      expect(await backend.readString(StorageService.legacyStateKey), isNull);
+      expect(await backend.readString(StorageService.metaKey), isNotNull);
+      expect(await backend.readString('novelreader_r_novel_n1'), isNotNull);
+      expect(await backend.readString('novelreader_r_novel_n2'), isNotNull);
+
+      // Saving without n2 garbage-collects n2 shard.
+      await storage.saveState({
+        'novels': [
+          {'id': 'n1', 'title': 'Book One Updated', 'chapters': <dynamic>[]},
+        ],
+      });
+      expect(await backend.readString('novelreader_r_novel_n2'), isNull);
+      final reloaded = await storage.loadState();
+      expect((reloaded!['novels'] as List).single['title'], 'Book One Updated');
+
+      await storage.clearAll();
+      expect(await backend.readString(StorageService.metaKey), isNull);
+      expect(await backend.readString('novelreader_r_novel_n1'), isNull);
+    });
+
+    test('EncryptedSyncService round-trips AES-256-GCM bundles, rejects wrong passphrase, enforces HTTPS, and syncs via PUT/GET', () async {
+      final stored = <String, String>{};
+      final mockClient = MockClient((req) async {
+        if (req.method == 'PUT') {
+          stored[req.url.toString()] = req.body;
+          return http.Response('', 204);
+        }
+        if (req.method == 'GET') {
+          final body = stored[req.url.toString()];
+          if (body == null) return http.Response('Missing', 404);
+          return http.Response(body, 200);
+        }
+        return http.Response('Unsupported', 405);
+      });
+
+      final service = EncryptedSyncService(client: mockClient, iterations: 1000);
+      final backup = AppBackup(
+        schemaVersion: 1,
+        exportedAt: DateTime.utc(2027, 1, 1),
+        scope: BackupScope.full,
+        novels: [
+          Novel(
+            id: 'sync-n1',
+            title: 'Encrypted Chronicle',
+            author: 'Tester',
+            synopsis: 'Secret plot.',
+            chapters: const [],
+            sourceKind: SourceKind.importedBook,
+            sourceFormat: 'EPUB',
+            addedAt: DateTime.utc(2027, 1, 1),
+          ),
+        ],
+      );
+
+      final envelope = await service.encryptBackup(backup, 'hunter2-secret');
+      expect(envelope, contains(EncryptedSyncService.envelopeFormat));
+      expect(envelope, isNot(contains('Encrypted Chronicle')));
+
+      final decrypted = await service.decryptBackup(envelope, 'hunter2-secret');
+      expect(decrypted.novels.single.title, 'Encrypted Chronicle');
+
+      await expectLater(
+        service.decryptBackup(envelope, 'wrong-passphrase'),
+        throwsA(isA<StateError>()),
+      );
+
+      await expectLater(
+        service.pushToEndpoint(
+          endpoint: Uri.parse('http://example.com/sync.json'),
+          passphrase: 'hunter2-secret',
+          backup: backup,
+        ),
+        throwsA(isA<StateError>()),
+      );
+
+      final localEndpoint = Uri.parse('http://localhost:8080/novelreader.json');
+      await service.pushToEndpoint(
+        endpoint: localEndpoint,
+        passphrase: 'hunter2-secret',
+        backup: backup,
+      );
+      final pulledLocal = await service.pullFromEndpoint(
+        endpoint: localEndpoint,
+        passphrase: 'hunter2-secret',
+      );
+      expect(pulledLocal.novels.single.id, 'sync-n1');
+
+      final httpsEndpoint = Uri.parse('https://sync.example.org/backup.json');
+      await service.pushToEndpoint(
+        endpoint: httpsEndpoint,
+        passphrase: 'hunter2-secret',
+        backup: backup,
+      );
+      final pulled = await service.pullFromEndpoint(
+        endpoint: httpsEndpoint,
+        passphrase: 'hunter2-secret',
+      );
+      expect(pulled.novels.single.title, 'Encrypted Chronicle');
+    });
+
+    test('Daily rewards escalate free XP once per day and device:: voices display properly', () async {
+      final controller = AppController(
+        storage: StorageService(backend: InMemoryStorageBackend()),
+      );
+      await controller.init();
+
+      expect(controller.isDailyRewardClaimedToday, isFalse);
+      expect(controller.nextDailyRewardDay, 1);
+      final baseXp = GamificationService.computeXp(controller.activity);
+
+      final first = controller.claimDailyReward();
+      expect(first, 20);
+      expect(controller.isDailyRewardClaimedToday, isTrue);
+      expect(controller.isLampLitToday, isTrue);
+      expect(GamificationService.computeXp(controller.activity), baseXp + 20);
+
+      // Second claim on the same day awards 0 XP.
+      expect(controller.claimDailyReward(), 0);
+      expect(GamificationService.computeXp(controller.activity), baseXp + 20);
+
+      // Escalating schedule helper matches Day 1..7.
+      expect(GamificationService.rewardXpForDay(1), 20);
+      expect(GamificationService.rewardXpForDay(7), 150);
+      expect(GamificationService.rewardXpForDay(8), 20);
+
+      // Device voice selection surfaces real name and locale.
+      controller.updateSettings(
+        controller.settings.copyWith(selectedVoiceId: 'device::Aria Natural::en-US'),
+      );
+      final activeVoice = controller.currentVoiceForCurrentParagraph();
+      expect(activeVoice.name, 'Aria Natural');
+      expect(activeVoice.languageLabel, 'en-US');
+      controller.dispose();
+    });
+
+    test('downloadChaptersBatch(all: true) downloads >25 chapters and supports cancellation', () async {
+      final mockClient = MockClient((req) async {
+        final slug = req.url.pathSegments.last;
+        return http.Response(
+          '<html><body><div class="chapter-inner"><p>Paragraph for $slug.</p></div></body></html>',
+          200,
+          headers: {'content-type': 'text/html; charset=utf-8'},
+        );
+      });
+
+      final controller = AppController(
+        storage: StorageService(backend: InMemoryStorageBackend()),
+        webImporter: WebNovelImporter(client: mockClient),
+      );
+      await controller.init();
+
+      final chapters = List<Chapter>.generate(
+        28,
+        (i) => Chapter(
+          id: 'ch-$i',
+          index: i,
+          title: 'Chapter ${i + 1}',
+          paragraphs: const [],
+          sourceUrl: 'https://www.royalroad.com/fiction/999/test/chapter/${i + 1}/c${i + 1}',
+          isDownloaded: false,
+        ),
+      );
+      controller.addImportedNovel(
+        Novel(
+          id: 'batch-novel',
+          title: 'Long Serial',
+          author: 'Serial Author',
+          synopsis: '',
+          chapters: chapters,
+          sourceKind: SourceKind.webNovel,
+          sourceFormat: 'WEB',
+          addedAt: DateTime.utc(2027, 1, 1),
+        ),
+      );
+
+      // First test cancellation stops cleanly after 2 chapters.
+      final cancelRes = await controller.downloadChaptersBatch(
+        'batch-novel',
+        all: true,
+        onProgress: (done, total) {
+          if (done == 2) controller.cancelBatchDownload();
+        },
+      );
+      expect(cancelRes.downloaded, 2);
+      expect(cancelRes.cancelled, isTrue);
+
+      // Then finish downloading all remaining 26 chapters (> old 25 cap).
+      final fullRes = await controller.downloadChaptersBatch(
+        'batch-novel',
+        all: true,
+      );
+      expect(fullRes.downloaded, 26);
+      expect(fullRes.failed, 0);
+      expect(fullRes.cancelled, isFalse);
+      final updated = controller.novelById('batch-novel')!;
+      expect(updated.chapters.every((c) => c.isDownloaded && c.paragraphs.isNotEmpty), isTrue);
+      controller.dispose();
     });
   });
 }

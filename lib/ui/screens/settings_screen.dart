@@ -14,6 +14,7 @@ import 'faq_screen.dart';
 import 'history_screen.dart';
 import 'reader_settings_screen.dart';
 import 'settings_subscreens.dart';
+import 'sync_screen.dart';
 import 'update_status_screen.dart';
 import 'vocabulary_screen.dart';
 
@@ -706,6 +707,17 @@ class SettingsScreen extends StatelessWidget {
               subtitle: 'Merge or scope-safe Replace JSON',
               palette: palette,
               onTap: () => _showBackupDialog(context),
+            ),
+            _row(
+              icon: Icons.sync_lock_rounded,
+              title: 'Cross-device sync',
+              subtitle: 'Optional AES-256-GCM encrypted bundle or HTTPS/LAN sync',
+              palette: palette,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => CrossDeviceSyncScreen(controller: controller),
+                ),
+              ),
             ),
             _row(
               icon: Icons.history_rounded,

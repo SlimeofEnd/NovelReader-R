@@ -13,9 +13,11 @@ import '../services/backup_service.dart';
 import '../services/dictionary_service.dart';
 import '../services/epub_parser.dart';
 import '../services/gamification_service.dart';
+import '../services/native_tts_engine.dart';
 import '../services/recap_service.dart';
 import '../services/sample_data.dart';
 import '../services/storage_service.dart';
+import '../services/sync_service.dart';
 import '../services/term_replacer.dart';
 import '../services/translation_service.dart';
 import '../services/tts_engine.dart';
@@ -31,18 +33,27 @@ class AppController extends ChangeNotifier {
     DictionaryService? dictionaryService,
     TranslationService? translationService,
     RecapService? recapService,
+    EncryptedSyncService? syncService,
+    NativeTtsBridge? nativeTts,
   })  : _storage = storage ?? StorageService(),
         _epubParser = epubParser ?? const EpubParser(),
         _txtParser = txtParser ?? const TxtParser(),
         _webImporter = webImporter ?? WebNovelImporter(),
         _dictionaryService = dictionaryService ?? DictionaryService(),
         _translationService = translationService ?? TranslationService(),
-        _recapService = recapService ?? const RecapService() {
+        _recapService = recapService ?? const RecapService(),
+        _syncService = syncService ?? EncryptedSyncService() {
     _tts = SimulatedTtsEngine(
       onWordTick: _handleTtsWordTick,
       onParagraphEnd: _handleTtsParagraphEnd,
       onSleepTimerExpired: _handleSleepTimerExpired,
     );
+    _nativeTts = nativeTts ??
+        NativeTtsBridge(
+          onWordRange: _handleNativeWordRange,
+          onComplete: _handleNativeComplete,
+          onError: (_) {},
+        );
   }
 
   final StorageService _storage;
@@ -52,7 +63,19 @@ class AppController extends ChangeNotifier {
   final DictionaryService _dictionaryService;
   final TranslationService _translationService;
   final RecapService _recapService;
+  final EncryptedSyncService _syncService;
   late final SimulatedTtsEngine _tts;
+  late final NativeTtsBridge _nativeTts;
+
+  bool _nativeTtsActive = false;
+  bool _batchDownloadCancelled = false;
+  List<DeviceTtsVoice> _deviceVoices = const [];
+  List<DeviceTtsVoice> get deviceVoices => List.unmodifiable(_deviceVoices);
+  Future<List<DeviceTtsVoice>> refreshDeviceVoices() async {
+    _deviceVoices = await _nativeTts.listDeviceVoices();
+    notifyListeners();
+    return _deviceVoices;
+  }
 
   bool _initialized = false;
   bool get initialized => _initialized;
@@ -74,6 +97,7 @@ class AppController extends ChangeNotifier {
   int _ttsChapterIndex = 0;
   int _ttsParagraphIndex = 0;
   int _ttsWordIndex = 0;
+  String _ttsSpokenText = '';
   bool _ttsPlaying = false;
   SleepTimerConfig _sleepTimer = const SleepTimerConfig.off();
   DateTime? _ttsSessionStart;
@@ -287,6 +311,45 @@ class AppController extends ChangeNotifier {
       _currentTabIndex = 0;
     }
     _commit();
+  }
+
+  bool get isDailyRewardClaimedToday =>
+      _activity.lastRewardClaimDate == GamificationService.dateKey(DateTime.now());
+
+  int get nextDailyRewardDay {
+    final today = DateTime.now();
+    final yesterday = GamificationService.dateKey(
+      today.subtract(const Duration(days: 1)),
+    );
+    final last = _activity.lastRewardClaimDate;
+    if (last == GamificationService.dateKey(today)) {
+      return _activity.dailyRewardStreak.clamp(1, 9999);
+    }
+    if (last == yesterday) {
+      return _activity.dailyRewardStreak + 1;
+    }
+    return 1;
+  }
+
+  /// Claims today's free escalating daily XP reward (zero ads, zero coins).
+  /// Returns the XP awarded, or `0` if already claimed today.
+  int claimDailyReward() {
+    final today = GamificationService.dateKey(DateTime.now());
+    if (_activity.lastRewardClaimDate == today) return 0;
+    final day = nextDailyRewardDay;
+    final xp = GamificationService.rewardXpForDay(day);
+    final daily = Map<String, DailyStat>.from(_activity.daily);
+    final existing = daily[today] ?? DailyStat(dateKey: today);
+    daily[today] = existing.copyWith(lampLit: true);
+    _activity = _activity.copyWith(
+      daily: daily,
+      lastLampDate: today,
+      dailyRewardStreak: day,
+      lastRewardClaimDate: today,
+      bonusXp: _activity.bonusXp + xp,
+    );
+    _commit();
+    return xp;
   }
 
   void lightReadingLamp() {
@@ -580,15 +643,25 @@ class AppController extends ChangeNotifier {
     return updated;
   }
 
+  void cancelBatchDownload() {
+    _batchDownloadCancelled = true;
+  }
+
   /// Downloads pending web novel chapters sequentially with a polite delay.
-  Future<({int downloaded, int failed, String? lastError})> downloadChaptersBatch(
+  /// Pass `all: true` for unlimited full-novel downloads; call [cancelBatchDownload]
+  /// anytime to stop gracefully without losing saved chapters.
+  Future<({int downloaded, int failed, bool cancelled, String? lastError})>
+      downloadChaptersBatch(
     String novelId, {
     int limit = 25,
     bool all = false,
     void Function(int done, int total)? onProgress,
   }) async {
+    _batchDownloadCancelled = false;
     final novel = novelById(novelId);
-    if (novel == null) return (downloaded: 0, failed: 0, lastError: null);
+    if (novel == null) {
+      return (downloaded: 0, failed: 0, cancelled: false, lastError: null);
+    }
 
     final pendingIndices = <int>[];
     for (var i = 0; i < novel.chapters.length; i++) {
@@ -604,8 +677,13 @@ class AppController extends ChangeNotifier {
 
     var downloaded = 0;
     var failed = 0;
+    var cancelled = false;
     String? lastError;
     for (var p = 0; p < pendingIndices.length; p++) {
+      if (_batchDownloadCancelled) {
+        cancelled = true;
+        break;
+      }
       final idx = pendingIndices[p];
       try {
         await fetchChapterIfNeeded(novelId, idx);
@@ -615,11 +693,16 @@ class AppController extends ChangeNotifier {
         lastError = e.toString();
       }
       onProgress?.call(p + 1, pendingIndices.length);
-      if (p + 1 < pendingIndices.length) {
+      if (p + 1 < pendingIndices.length && !_batchDownloadCancelled) {
         await Future<void>.delayed(const Duration(milliseconds: 120));
       }
     }
-    return (downloaded: downloaded, failed: failed, lastError: lastError);
+    return (
+      downloaded: downloaded,
+      failed: failed,
+      cancelled: cancelled,
+      lastError: lastError,
+    );
   }
 
   /// Re-fetches the real TOC and metadata from [novel.sourceUrl] and merges
@@ -1304,13 +1387,52 @@ class AppController extends ChangeNotifier {
             !rawPara.toLowerCase().startsWith(ch.title.toLowerCase()))
         ? '${ch.title}. $rawPara'
         : rawPara;
-    _tts.startParagraph(
-      paragraphIndex: pIdx,
-      text: spokenText,
-      startWord: wordIndex,
-      rate: _settings.ttsRate,
-      paragraphPauseMs: _settings.ttsParagraphPauseMs,
+    _ttsSpokenText = spokenText;
+
+    final selectedVoice = VoiceCatalog.resolveForParagraph(
+      rawPara,
+      defaultVoiceId: _settings.selectedVoiceId,
+      sameVoiceForAll: _settings.ttsSameVoiceForAll,
+      characters: novel.characters,
     );
+
+    if (NativeTtsBridge.isSupportedPlatform) {
+      unawaited(
+        _nativeTts
+            .speak(
+          text: spokenText,
+          rate: _settings.ttsRate,
+          voiceProfileId: _settings.selectedVoiceId.startsWith('device::')
+              ? _settings.selectedVoiceId
+              : selectedVoice.id,
+        )
+            .then((started) {
+          _nativeTtsActive = started;
+          if (!started &&
+              _ttsPlaying &&
+              _ttsNovelId == novelId &&
+              _ttsChapterIndex == chIdx &&
+              _ttsParagraphIndex == pIdx) {
+            _tts.startParagraph(
+              paragraphIndex: pIdx,
+              text: spokenText,
+              startWord: wordIndex,
+              rate: _settings.ttsRate,
+              paragraphPauseMs: _settings.ttsParagraphPauseMs,
+            );
+          }
+        }),
+      );
+    } else {
+      _nativeTtsActive = false;
+      _tts.startParagraph(
+        paragraphIndex: pIdx,
+        text: spokenText,
+        startWord: wordIndex,
+        rate: _settings.ttsRate,
+        paragraphPauseMs: _settings.ttsParagraphPauseMs,
+      );
+    }
     saveReadingPosition(
       novelId: novelId,
       chapterIndex: chIdx,
@@ -1323,6 +1445,9 @@ class AppController extends ChangeNotifier {
     _flushListenDuration();
     _ttsPlaying = false;
     _tts.pause();
+    if (_nativeTtsActive) {
+      unawaited(_nativeTts.pause());
+    }
     notifyListeners();
   }
 
@@ -1341,6 +1466,10 @@ class AppController extends ChangeNotifier {
     _flushListenDuration();
     _ttsPlaying = false;
     _tts.pause();
+    if (_nativeTtsActive) {
+      unawaited(_nativeTts.stop());
+      _nativeTtsActive = false;
+    }
     _ttsNovelId = null;
     notifyListeners();
   }
@@ -1373,6 +1502,20 @@ class AppController extends ChangeNotifier {
   }
 
   VoiceProfile currentVoiceForCurrentParagraph() {
+    if (_settings.selectedVoiceId.startsWith('device::')) {
+      final parts = _settings.selectedVoiceId.split('::');
+      final name = parts.length >= 2 && parts[1].isNotEmpty ? parts[1] : 'Device voice';
+      final locale = parts.length >= 3 && parts[2].isNotEmpty ? parts[2] : 'system';
+      return VoiceProfile(
+        id: _settings.selectedVoiceId,
+        name: name,
+        languageCode: locale,
+        languageLabel: locale,
+        gender: VoiceGender.neutral,
+        style: 'On-device voice',
+        sizeMb: 0,
+      );
+    }
     final novel = _ttsNovelId != null ? novelById(_ttsNovelId!) : null;
     if (novel == null || _ttsChapterIndex >= novel.chapters.length) {
       return VoiceCatalog.byId(_settings.selectedVoiceId);
@@ -1577,8 +1720,51 @@ class AppController extends ChangeNotifier {
     return BackupService.encodeBackup(backup);
   }
 
-  void restoreBackupJson(String jsonString, {required RestoreMode mode}) {
-    final backup = BackupService.decodeBackup(jsonString);
+  void _handleNativeWordRange(int startOffset, int endOffset, String word) {
+    if (!_ttsPlaying) return;
+    if (_ttsSpokenText.isEmpty) return;
+    final prefix = _ttsSpokenText.substring(
+      0,
+      startOffset.clamp(0, _ttsSpokenText.length),
+    );
+    final wordIdx = prefix.trim().isEmpty
+        ? 0
+        : prefix.trim().split(RegExp(r'\s+')).length;
+    _ttsWordIndex = wordIdx;
+    notifyListeners();
+  }
+
+  void _handleNativeComplete() {
+    if (!_ttsPlaying) return;
+    _handleTtsParagraphEnd(_ttsParagraphIndex);
+  }
+
+  AppBackup _buildBackup({BackupScope scope = BackupScope.full}) {
+    final filteredNovels = switch (scope) {
+      BackupScope.full => _novels,
+      BackupScope.novelsOnly =>
+        _novels.where((n) => n.sourceKind == SourceKind.webNovel).toList(),
+      BackupScope.booksOnly =>
+        _novels.where((n) => n.sourceKind != SourceKind.webNovel).toList(),
+    };
+    return AppBackup(
+      exportedAt: DateTime.now(),
+      scope: scope,
+      novels: filteredNovels,
+      categories: _categories,
+      highlights: _highlights,
+      bookmarks: _bookmarks,
+      chapterNotes: _chapterNotes,
+      termRules: _termRules,
+      glossary: _glossary,
+      vocab: _vocab,
+      sources: _sources,
+      activity: _activity,
+      settings: _settings,
+    );
+  }
+
+  void _applyBackup(AppBackup backup, {required RestoreMode mode}) {
     final current = RestoreSnapshot(
       novels: _novels,
       categories: _categories,
@@ -1609,9 +1795,65 @@ class AppController extends ChangeNotifier {
     _commit();
   }
 
+  Future<String> exportEncryptedBackup(
+    String passphrase, {
+    BackupScope scope = BackupScope.full,
+  }) async {
+    _activity = _activity.copyWith(backupsCreated: _activity.backupsCreated + 1);
+    final backup = _buildBackup(scope: scope);
+    final encrypted = await _syncService.encryptBackup(backup, passphrase);
+    _commit();
+    return encrypted;
+  }
+
+  Future<void> importEncryptedBackup(
+    String envelopeJson, {
+    required String passphrase,
+    required RestoreMode mode,
+  }) async {
+    final backup = await _syncService.decryptBackup(envelopeJson, passphrase);
+    _applyBackup(backup, mode: mode);
+  }
+
+  Future<void> pushEncryptedSync({
+    required Uri endpoint,
+    required String passphrase,
+    String? authHeader,
+  }) async {
+    _activity = _activity.copyWith(backupsCreated: _activity.backupsCreated + 1);
+    final backup = _buildBackup();
+    await _syncService.pushToEndpoint(
+      endpoint: endpoint,
+      passphrase: passphrase,
+      backup: backup,
+      bearerOrBasicAuth: authHeader,
+    );
+    _commit();
+  }
+
+  Future<void> pullEncryptedSync({
+    required Uri endpoint,
+    required String passphrase,
+    required RestoreMode mode,
+    String? authHeader,
+  }) async {
+    final backup = await _syncService.pullFromEndpoint(
+      endpoint: endpoint,
+      passphrase: passphrase,
+      bearerOrBasicAuth: authHeader,
+    );
+    _applyBackup(backup, mode: mode);
+  }
+
+  void restoreBackupJson(String jsonString, {required RestoreMode mode}) {
+    final backup = BackupService.decodeBackup(jsonString);
+    _applyBackup(backup, mode: mode);
+  }
+
   @override
   void dispose() {
     _tts.dispose();
+    unawaited(_nativeTts.stop());
     super.dispose();
   }
 }

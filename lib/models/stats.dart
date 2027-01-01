@@ -63,6 +63,9 @@ class ReadingActivity {
     this.backupsCreated = 0,
     this.themesUsed = const [],
     this.lastLampDate,
+    this.dailyRewardStreak = 0,
+    this.lastRewardClaimDate,
+    this.bonusXp = 0,
   });
 
   final Map<String, DailyStat> daily;
@@ -75,6 +78,9 @@ class ReadingActivity {
   final int backupsCreated;
   final List<String> themesUsed;
   final String? lastLampDate;
+  final int dailyRewardStreak;
+  final String? lastRewardClaimDate;
+  final int bonusXp;
 
   int get totalSecondsRead =>
       daily.values.fold(0, (sum, d) => sum + d.secondsRead);
@@ -96,6 +102,9 @@ class ReadingActivity {
     int? backupsCreated,
     List<String>? themesUsed,
     String? lastLampDate,
+    int? dailyRewardStreak,
+    String? lastRewardClaimDate,
+    int? bonusXp,
   }) =>
       ReadingActivity(
         daily: daily ?? this.daily,
@@ -106,6 +115,9 @@ class ReadingActivity {
         backupsCreated: backupsCreated ?? this.backupsCreated,
         themesUsed: themesUsed ?? this.themesUsed,
         lastLampDate: lastLampDate ?? this.lastLampDate,
+        dailyRewardStreak: dailyRewardStreak ?? this.dailyRewardStreak,
+        lastRewardClaimDate: lastRewardClaimDate ?? this.lastRewardClaimDate,
+        bonusXp: bonusXp ?? this.bonusXp,
       );
 
   Map<String, dynamic> toJson() => {
@@ -117,6 +129,9 @@ class ReadingActivity {
         'backupsCreated': backupsCreated,
         'themesUsed': themesUsed,
         'lastLampDate': lastLampDate,
+        'dailyRewardStreak': dailyRewardStreak,
+        'lastRewardClaimDate': lastRewardClaimDate,
+        'bonusXp': bonusXp,
       };
 
   factory ReadingActivity.fromJson(Map<String, dynamic> json) {
@@ -149,6 +164,9 @@ class ReadingActivity {
           .map((e) => e.toString())
           .toList(),
       lastLampDate: json['lastLampDate'] as String?,
+      dailyRewardStreak: (json['dailyRewardStreak'] as num?)?.toInt() ?? 0,
+      lastRewardClaimDate: json['lastRewardClaimDate'] as String?,
+      bonusXp: (json['bonusXp'] as num?)?.toInt() ?? 0,
     );
   }
 }

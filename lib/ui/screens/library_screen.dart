@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/novel.dart';
+import '../../services/gamification_service.dart';
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/book_cover.dart';
@@ -565,20 +566,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             icon: c.isLampLitToday
                                 ? Icons.light_mode_rounded
                                 : Icons.light_mode_outlined,
-                            tooltip: c.isLampLitToday
-                                ? 'Lamp lit today'
-                                : 'Light daily reading lamp',
+                            tooltip: c.isDailyRewardClaimedToday
+                                ? 'Daily reward claimed'
+                                : 'Daily check-in reward',
                             palette: palette,
-                            active: c.isLampLitToday,
-                            onTap: () {
-                              c.lightReadingLamp();
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Daily reading lamp lit.'),
-                                  duration: Duration(seconds: 2),
-                                ),
-                              );
-                            },
+                            active: c.isLampLitToday || c.isDailyRewardClaimedToday,
+                            onTap: () => _showDailyRewardsSheet(context, c, palette),
                           ),
                           const SizedBox(width: 8),
                         ],
@@ -1983,6 +1976,232 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  void _showDailyRewardsSheet(
+    BuildContext context,
+    AppController c,
+    ReaderThemePalette palette,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => ListenableBuilder(
+        listenable: c,
+        builder: (ctx, _) {
+          final claimed = c.isDailyRewardClaimedToday;
+          final currentDay = c.nextDailyRewardDay;
+          final schedule = GamificationService.dailyRewardXpSchedule;
+          final cycleIndex = (currentDay - 1) % schedule.length;
+          final nextXp = GamificationService.rewardXpForDay(currentDay);
+          final streakDays = GamificationService.currentStreak(c.activity);
+          final darkOnAccent =
+              ThemeData.estimateBrightnessForColor(palette.accent) ==
+                      Brightness.light
+                  ? Colors.black87
+                  : Colors.white;
+
+          return Material(
+            color: palette.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            clipBehavior: Clip.antiAlias,
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: palette.border,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: palette.accent.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(
+                            claimed
+                                ? Icons.light_mode_rounded
+                                : Icons.card_giftcard_rounded,
+                            color: palette.accent,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Daily check-in reward',
+                                style: TextStyle(
+                                  fontFamily: 'serif',
+                                  fontSize: 21,
+                                  fontWeight: FontWeight.w700,
+                                  color: palette.text,
+                                ),
+                              ),
+                              Text(
+                                claimed
+                                    ? 'Day $currentDay claimed · $streakDays-day reading streak'
+                                    : 'Day $currentDay ready · +$nextXp XP bonus',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: palette.mutedText,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (var i = 0; i < schedule.length; i++)
+                          Builder(
+                            builder: (_) {
+                              final dayNumber = i + 1;
+                              final isCompleted =
+                                  i < cycleIndex || (i == cycleIndex && claimed);
+                              final isToday = i == cycleIndex && !claimed;
+                              final bg = isCompleted
+                                  ? palette.accent.withValues(alpha: 0.18)
+                                  : (isToday
+                                      ? palette.accent.withValues(alpha: 0.10)
+                                      : palette.surfaceElevated);
+                              final borderColor = isToday || isCompleted
+                                  ? palette.accent
+                                  : palette.border;
+                              return SizedBox(
+                                width: 82,
+                                child: Material(
+                                  color: bg,
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 10,
+                                      horizontal: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: borderColor,
+                                        width: isToday ? 1.5 : 1,
+                                      ),
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        Text(
+                                          'Day $dayNumber',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: palette.mutedText,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Icon(
+                                          isCompleted
+                                              ? Icons.check_circle_rounded
+                                              : Icons.bolt_rounded,
+                                          size: 20,
+                                          color: isCompleted || isToday
+                                              ? palette.accent
+                                              : palette.mutedText,
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          '+${schedule[i]} XP',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            color: palette.text,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Light your daily reading lamp to earn escalating XP and keep your streak glowing. Always free — zero ads or coins.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.4,
+                        color: palette.mutedText,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: palette.accent,
+                          foregroundColor: darkOnAccent,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: claimed
+                            ? null
+                            : () {
+                                final earned = c.claimDailyReward();
+                                if (earned > 0 && context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Daily lamp lit · +$earned XP added!',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                        icon: Icon(
+                          claimed
+                              ? Icons.check_rounded
+                              : Icons.light_mode_rounded,
+                          size: 18,
+                        ),
+                        label: Text(
+                          claimed ? 'Claimed today' : 'Claim +$nextXp XP',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }

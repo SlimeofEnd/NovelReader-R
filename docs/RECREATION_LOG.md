@@ -235,3 +235,32 @@ User provided 10 reference screenshots of the opened chapter experience (`8pweez
    - Bumped version to `1.4.0+6` across `pubspec.yaml`, `packaging/windows/installer.iss`, and `settings_screen.dart`.
 - **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 non-deprecation warnings), `flutter test` (**33/33 passed**, incl. v1.4.0 settings/legacy JSON, texture contrast flip, chapter batch translation, offline summary, and updated widget test covering the new 5-icon bar, 3-tab Display sheet, and Translate sheet), `flutter build web --release` (WASM dry-run OK), and mobile browser QA (`412×880`, host-verified `final_step_60.png` showing the Sepia Reader, editorial top bar, centered italic heading, inline TTS dock, highlighted paragraph, 5-icon bottom bar, scrubber, and `Auto-turn` footer with zero overflows or console errors). Also polished TTS word-highlight trailing space separation and `"Library · 1 title"` singular grammar after QA.
 
+---
+
+## Phase 19 — Play Store Feature Parity Gap Fill (Zero "Pro" Labels / Zero Paywall) (2027-01-01)
+
+User pasted the official Play Store description and asked to compare it against `v1.4.0`, implement every missing feature, and recreate "Pro" features **without** naming them "Pro" or adding any paywall, ads, coins, or mandatory sign-up.
+
+### Gaps Identified & Implemented
+1. **Real cross-platform TTS audio & device voice picker ([native_tts_engine.dart](../lib/services/native_tts_engine.dart), [tts_engine.dart](../lib/services/tts_engine.dart), [listening_screen.dart](../lib/ui/screens/listening_screen.dart), [AndroidManifest.xml](../android/app/src/main/AndroidManifest.xml)):**
+   - Added `flutter_tts: ^4.2.5` + `NativeTtsBridge` speaking real audio on Android, iOS (`setSharedInstance(true)` + `IosTextToSpeechAudioCategory.playback`), macOS, Windows, and Web SpeechSynthesis, with safe fallback to `SimulatedTtsEngine` on Linux and headless unit tests.
+   - Added `android.intent.action.TTS_SERVICE` `<queries>` intent on Android.
+   - Wired `refreshDeviceVoices()` and a `DEVICE VOICES` section into `ListeningScreen`'s voice picker and updated `AppController.currentVoiceForCurrentParagraph()` to surface selected `device::` voice names & locales cleanly.
+   - Renamed `online-cast-beta` / `'Studio Cast (Beta)'` → `online-cast-neural` / `'Neural Cast'` and raised `_rate` clamp to `3.0×` (zero `"Pro"` labels).
+   - *Honest limitation:* Full OS lock-screen MediaSession notification cards / hardware media button controls still require a native foreground-service host (`audio_service` + `MainActivity`), which is not bundled yet.
+2. **Unlimited batch chapter downloads + live cancel ([app_controller.dart](../lib/state/app_controller.dart), [novel_detail_screen.dart](../lib/ui/screens/novel_detail_screen.dart)):**
+   - Removed the `25`-chapter UI cap in `NovelDetailScreen` (`all: true` default), updated More Menu and FAB labels to `Download all chapters`, and added a live `Cancel` button next to the download progress indicator via `cancelBatchDownload()`.
+3. **Per-novel sharded offline storage ([storage_service.dart](../lib/services/storage_service.dart)):**
+   - Upgraded from a single `novelreader_r_state_v1` JSON blob to `novelreader_r_meta_v2` + `novelreader_r_novel_<id>` with automatic one-shot migration, orphan shard GC on removal, and full cleanup in `clearAll()`.
+4. **Encrypted cross-device sync — no account required ([sync_service.dart](../lib/services/sync_service.dart), [sync_screen.dart](../lib/ui/screens/sync_screen.dart), [settings_screen.dart](../lib/ui/screens/settings_screen.dart)):**
+   - Added `cryptography: ^2.9.0` + `EncryptedSyncService` (`AES-256-GCM` + `PBKDF2-HMAC-SHA256`, `100_000` iterations, random 16-byte salt & 12-byte nonce, envelope `'novelreader-r-enc-v1'`).
+   - Added `CrossDeviceSyncScreen` under `Settings → DATA` offering encrypted clipboard bundle transfer and optional self-hosted HTTPS/LAN `PUT`/`GET` sync with `Merge`/`Replace` modes (enforcing `isAllowedOpdsEndpoint`).
+5. **Free escalating daily check-in rewards ([stats.dart](../lib/models/stats.dart), [gamification_service.dart](../lib/services/gamification_service.dart), [library_screen.dart](../lib/ui/screens/library_screen.dart)):**
+   - Added `dailyRewardStreak`, `lastRewardClaimDate`, and `bonusXp` (backward-compatible JSON defaults), 7-day XP ladder (`+20, +30, +45, +60, +80, +100, +150 XP`), `claimDailyReward()`, and the `Daily check-in reward` bottom sheet on Library's Reading Lamp button.
+6. **Vocabulary quiz mini-game & Discover genre chips ([vocabulary_screen.dart](../lib/ui/screens/vocabulary_screen.dart), [discover_screen.dart](../lib/ui/screens/discover_screen.dart)):**
+   - Added a 4th pill icon (`Mini-game quiz`) with multiple-choice quiz mode directly inside `VocabularyScreen`.
+   - Added horizontally scrollable `POPULAR GENRES` quick-search chips in `DiscoverScreen` (17 genres from the Play Store list; intentionally omits the mature `Harem` tag and does not hardcode pirate aggregator sites like `NovelFull` or `AllNovel`).
+- **Bug fixes caught during Phase 19 integration:** Replaced non-existent `c.currentStreak` with `GamificationService.currentStreak(c.activity)` in `library_screen.dart`, guarded `NativeTtsBridge.speak().then` simulation fallback by `novelId` & `chapterIndex`, and fixed `AppBackup(exportedAt: ...)` in `services_test.dart`.
+- **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings; 1 pre-existing `prefer_initializing_formals` info in `sync_service.dart` kept to preserve named `client` API), `flutter test` (**37/37 passed**), `flutter build web --release` (succeeded in 70.4s; note upstream `flutter_tts 4.2.5`'s `flutter_tts_web.dart` emits 3 WASM dry-run JS interop warnings, while the standard JS Web release bundle runs cleanly), and mobile browser QA (`412×880`, host-verified `final_step_30.png`, zero console errors/overflows/Pro labels across `Daily check-in reward`, `Discover → POPULAR GENRES`, and `Settings → Cross-device sync`).
+
+
