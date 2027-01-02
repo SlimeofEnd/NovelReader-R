@@ -7,7 +7,9 @@ import '../../theme/app_theme.dart';
 import '../widgets/book_cover.dart';
 import '../widgets/import_sheet.dart';
 import '../widgets/public_domain_sheet.dart';
+import 'comic_reader_screen.dart';
 import 'history_screen.dart';
+import 'in_app_browser_screen.dart';
 import 'novel_detail_screen.dart';
 import 'reader_screen.dart';
 
@@ -212,6 +214,31 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   void _openNovel(Novel novel) {
+    if (novel.sourceKind == SourceKind.comic) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ComicReaderScreen(
+            controller: widget.controller,
+            novel: novel,
+          ),
+        ),
+      );
+      return;
+    }
+    if (novel.sourceKind == SourceKind.audiobook &&
+        novel.sourceUrl != null &&
+        novel.sourceUrl!.isNotEmpty) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => InAppBrowserScreen(
+            controller: widget.controller,
+            initialUrl: novel.sourceUrl!,
+            sourceName: novel.sourceName ?? 'LibriVox',
+          ),
+        ),
+      );
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => NovelDetailScreen(
@@ -223,6 +250,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   void _openReader(Novel novel) {
+    if (novel.sourceKind == SourceKind.comic ||
+        novel.sourceKind == SourceKind.audiobook) {
+      _openNovel(novel);
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ReaderScreen(

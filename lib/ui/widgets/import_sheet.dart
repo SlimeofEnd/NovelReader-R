@@ -7,7 +7,9 @@ import 'package:flutter/services.dart';
 import '../../models/settings.dart';
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
+import '../screens/free_audiobooks_screen.dart';
 import '../screens/free_classics_screen.dart';
+import '../screens/free_comics_screen.dart';
 import '../screens/in_app_browser_screen.dart';
 import '../screens/reader_screen.dart';
 import 'public_domain_sheet.dart';
@@ -657,33 +659,63 @@ class _AddImportCardDialogState extends State<_AddImportCardDialog> {
             palette,
             icon: Icons.headphones_outlined,
             title: 'Free audiobooks',
-            subtitle: 'LibriVox volunteer readings (adapter ready)',
-            onTap: () => _showCatalogInfo(
-              'LibriVox Catalog',
-              'Audiobook catalog interface is ready inside lib/services/extension_adapters.dart.',
-            ),
+            subtitle: 'LibriVox, read by volunteers',
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.of(widget.outerContext).push(
+                MaterialPageRoute(
+                  builder: (_) => FreeAudiobooksScreen(
+                    controller: widget.controller,
+                  ),
+                ),
+              );
+            },
           ),
           _actionRow(
             palette,
             icon: Icons.dashboard_outlined,
             title: 'Free comics',
-            subtitle: 'Open-license CBZ/CBR catalogs (adapter ready)',
-            onTap: () => _showCatalogInfo(
-              'Open-License Comics',
-              'Comic reader contract (manga RTL, webtoon scroll, dual-page) is defined in the Adapter Hub.',
-            ),
+            subtitle: 'Pepper&Carrot, in your language',
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.of(widget.outerContext).push(
+                MaterialPageRoute(
+                  builder: (_) => FreeComicsScreen(
+                    controller: widget.controller,
+                  ),
+                ),
+              );
+            },
           ),
           _actionRow(
             palette,
             icon: Icons.local_library_outlined,
             title: 'Public domain libraries',
-            subtitle: 'Browse & download free EPUBs in-app',
+            subtitle: 'Curated free-EPUB sources',
             onTap: () {
               Navigator.pop(context);
               showPublicDomainLibrariesSheet(
                 widget.outerContext,
                 widget.controller,
                 palette,
+              );
+            },
+          ),
+          _actionRow(
+            palette,
+            icon: Icons.travel_explore_rounded,
+            title: 'Browse the web',
+            subtitle: 'Open any site in-app',
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.of(widget.outerContext).push(
+                MaterialPageRoute(
+                  builder: (_) => InAppBrowserScreen(
+                    controller: widget.controller,
+                    initialUrl: 'https://www.google.com',
+                    sourceName: 'Web Browser',
+                  ),
+                ),
               );
             },
           ),

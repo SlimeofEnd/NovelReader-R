@@ -15,6 +15,7 @@ import 'package:novel_reader_r/services/backup_service.dart';
 import 'package:novel_reader_r/services/dictionary_service.dart';
 import 'package:novel_reader_r/services/epub_parser.dart';
 import 'package:novel_reader_r/services/extension_adapters.dart';
+import 'package:novel_reader_r/services/free_catalog_service.dart';
 import 'package:novel_reader_r/services/gamification_service.dart';
 import 'package:novel_reader_r/services/html_utils.dart';
 import 'package:novel_reader_r/services/novel_search_service.dart';
@@ -1525,6 +1526,75 @@ No stars broke through.
       expect(items.single.title, 'Pride and Prejudice');
       expect(items.single.epubUrl, contains('1342.epub'));
       expect(items.single.coverUrl, contains('cover.medium.jpg'));
+    });
+
+    test('FreeCatalogService parses LibriVox audiobooks and Pepper&Carrot episodes per API spec', () async {
+      final mockClient = MockClient((req) async {
+        if (req.url.host == 'archive.org') {
+          return http.Response(
+            jsonEncode({
+              'response': {
+                'docs': [
+                  {
+                    'identifier': 'art_of_war_librivox',
+                    'title': 'The Art of War',
+                    'creator': ['Sun Tzu'],
+                    'language': 'English',
+                    'runtime': '01:12:45',
+                    'description': '<p>Ancient treatise on strategy.</p>',
+                  },
+                ],
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (req.url.host == 'www.peppercarrot.com') {
+          return http.Response(
+            jsonEncode([
+              {
+                'name': 'ep01_Potion-of-Flight',
+                'total_pages': 6,
+                'translated_languages': ['en', 'fr'],
+              },
+              {
+                'name': 'ep39_The-Tavern',
+                'total_pages': 8,
+                'translated_languages': ['en', 'ca', 'cn'],
+              },
+            ]),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final catalog = FreeCatalogService(client: mockClient);
+      expect(FreeCatalogService.formatRuntime('01:12:45'), '1h 12m');
+      expect(FreeCatalogService.formatRuntime('42:10'), '42m');
+
+      final books = await catalog.browseLibriVox(query: 'Art of War', language: 'English');
+      expect(books.single.identifier, 'art_of_war_librivox');
+      expect(books.single.author, 'Sun Tzu');
+      expect(books.single.runtimeLabel, '1h 12m');
+      expect(books.single.synopsis, 'Ancient treatise on strategy.');
+      expect(books.single.coverUrl, 'https://archive.org/services/img/art_of_war_librivox');
+
+      final episodes = await catalog.fetchPepperCarrotEpisodes();
+      // Sorted newest-first.
+      expect(episodes.first.number, 39);
+      expect(episodes.first.title, 'The Tavern');
+      expect(
+        episodes.first.coverUrl('en'),
+        'https://www.peppercarrot.com/0_sources/ep39_The-Tavern/low-res/en_Pepper-and-Carrot_by-David-Revoy_E39.jpg',
+      );
+      expect(episodes.first.pageUrls('en').length, 9);
+      expect(
+        episodes.last.pageUrls('en').first,
+        'https://www.peppercarrot.com/0_sources/ep01_Potion-of-Flight/low-res/en_Pepper-and-Carrot_by-David-Revoy_E01P00.jpg',
+      );
     });
   });
 }

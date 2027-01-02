@@ -282,5 +282,26 @@ User supplied 10 comparison screenshots (`ky3wj6.jpg`–`qwmbcv.jpg`) pointing o
    - Wired the **Free classics** row inside `import_sheet.dart`'s `Book or file` step straight to `FreeClassicsScreen`.
 - **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings), `flutter test` (**38/38 passed**, incl. updated expand→select→collapse scope pill assertions in `widget_test.dart` and new `browseGutendex` unit test in `services_test.dart`), `flutter build web --release` (`72.1s`), and mobile browser QA (`412×880`, host-verified `final_step_20.png`, zero console errors or `RenderFlex` overflows across collapsed/expanded/re-collapsed scope pill, 6-card `Public-domain libraries` sheet, and `Free classics` screen). (Note: the sandboxed Chromium network timed out reaching `gutendex.com`, confirming the clean retry + `Open website` fallback state.)
 
+---
+
+## Phase 21 — Native `Free audiobooks`, `Free comics` (Pepper&Carrot CC BY 4.0), `ComicReaderScreen`, `Free comic sites` Sheet & `Browse the web` (2027-01-02)
+
+User supplied 9 reference screenshots (`jdw6s6.jpg`–`wmcmqf.jpg`) from the `Add a book → Free books` section of the original app.
+
+### Changes Implemented
+1. **Official Public Catalog Client ([free_catalog_service.dart](../lib/services/free_catalog_service.dart)):**
+   - Added `FreeCatalogService.browseLibriVox` querying Internet Archive's public JSON API (`collection:librivoxaudio`, sorted by `downloads desc`) with Solr string/list normalization, runtime formatting (`"01:12:45"` → `"1h 12m"`), and cover URLs (`https://archive.org/services/img/<id>`).
+   - Added `FreeCatalogService.fetchPepperCarrotEpisodes` implementing the official Pepper&Carrot `130_API.html` schema (`https://www.peppercarrot.com/0_sources/episodes.json`), sorted newest-first with exact cover/page URL builders and language labels.
+2. **Native `Free audiobooks` screen ([free_audiobooks_screen.dart](../lib/ui/screens/free_audiobooks_screen.dart)):**
+   - `PillAppBar` with trailing globe-search button (`librivox.org` in-app), `Title or author` search, 7 language pills, `MOST POPULAR` list with cover thumbnails + `Author · runtime`, and `↓` saving `SourceKind.audiobook` items to Library (opening Internet Archive's built-in HTML5 MP3/M4B player & downloads in `InAppBrowserScreen` — honestly noted without fabricating a native MP3 engine).
+3. **Native `Free comics` & `ComicReaderScreen` ([free_comics_screen.dart](../lib/ui/screens/free_comics_screen.dart), [comic_reader_screen.dart](../lib/ui/screens/comic_reader_screen.dart)):**
+   - 2-column grid of Pepper&Carrot CC BY 4.0 episodes with horizontal language filter pills, dark circular `↓` download buttons (amber checkmark once added), CC BY 4.0 attribution footer, and the **`Free comic sites`** bottom sheet opening **Digital Comic Museum** and **Comic Book Plus** directly inside `InAppBrowserScreen`.
+   - Clean-room vertical webtoon `ComicReaderScreen` with `InteractiveViewer` pinch-to-zoom, toggleable `PillAppBar`, and source fallback.
+4. **Menu & Shelf Routing ([import_sheet.dart](../lib/ui/widgets/import_sheet.dart), [library_screen.dart](../lib/ui/screens/library_screen.dart)):**
+   - Wired `Free audiobooks`, `Free comics`, and added the 5th `Free books` row **`Browse the web`** (`Open any site in-app`, matching `gtl91a.jpg` / `wmcmqf.jpg`).
+   - Updated `LibraryScreen._openNovel` / `_openReader` to route `SourceKind.comic` → `ComicReaderScreen` and `SourceKind.audiobook` → `InAppBrowserScreen`.
+- **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings), `flutter test` (**39/39 passed**, incl. new `FreeCatalogService` unit test verifying LibriVox + Pepper&Carrot parsing & URL generation), `flutter build web --release` (`75.6s`), and mobile browser QA (`412×880`, host-verified `final_step_18.png`, zero `RenderFlex` overflows across all 5 `Free books` rows, `Free audiobooks`, `Free comics`, and `Free comic sites`). During web QA, live `archive.org` LibriVox titles loaded cleanly (`"The Heart of a Mystery"`, `"William Again"`), while browser CORS blocked `archive.org/services/img/*` cover images and `peppercarrot.com/0_sources/episodes.json` (native Android/iOS/Windows/Linux builds are unaffected; web shows clean fallback + `More free comic sites`).
+
+
 
 
