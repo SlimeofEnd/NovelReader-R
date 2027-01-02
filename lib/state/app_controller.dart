@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -10,12 +9,12 @@ import '../models/novel.dart';
 import '../models/settings.dart';
 import '../models/source_item.dart';
 import '../models/stats.dart';
+import '../services/adapters/site_adapter.dart';
 import '../services/backup_service.dart';
 import '../services/dictionary_service.dart';
 import '../services/epub_parser.dart';
 import '../services/gamification_service.dart';
 import '../services/native_tts_engine.dart';
-import '../services/plugins/source_plugin.dart';
 import '../services/recap_service.dart';
 import '../services/sample_data.dart';
 import '../services/storage_service.dart';
@@ -189,10 +188,6 @@ class AppController extends ChangeNotifier {
             : SampleData.sources();
         _activity = backup.activity;
         _settings = backup.settings ?? const ReaderSettings();
-        _webImporter.reloadPlugins(
-          disabledPluginIds: _settings.disabledPluginIds,
-          customManifestsJson: _settings.customPluginManifests,
-        );
         final purged = _purgeBundledSamples();
         if (purged) {
           unawaited(_persist());
@@ -227,80 +222,7 @@ class AppController extends ChangeNotifier {
     return merged;
   }
 
-  SourcePluginRegistry get pluginRegistry => _webImporter.pluginRegistry;
-
-  void togglePlugin(String pluginId, bool enabled) {
-    final disabled = Set<String>.from(_settings.disabledPluginIds);
-    if (enabled) {
-      disabled.remove(pluginId);
-    } else {
-      disabled.add(pluginId);
-    }
-    _settings = _settings.copyWith(
-      disabledPluginIds: disabled.toList()..sort(),
-    );
-    _webImporter.pluginRegistry.setEnabled(pluginId, enabled);
-    _commit();
-  }
-
-  SourcePlugin importCustomPluginJson(String rawJson) {
-    final decoded = jsonDecode(rawJson);
-    if (decoded is! Map<String, dynamic>) {
-      throw const FormatException('Plugin JSON root must be an object.');
-    }
-    final plugin = DeclarativeHtmlPlugin.fromManifestJson(decoded);
-    final normalized = jsonEncode(plugin.toManifestJson());
-    final updatedManifests = <String>[
-      for (final existing in _settings.customPluginManifests)
-        if (_manifestId(existing) != plugin.id) existing,
-      normalized,
-    ];
-    _settings = _settings.copyWith(customPluginManifests: updatedManifests);
-    _webImporter.reloadPlugins(
-      disabledPluginIds: _settings.disabledPluginIds,
-      customManifestsJson: _settings.customPluginManifests,
-    );
-    final dirItem = plugin.metadata.toSourceDirectoryItem(isCustom: true);
-    if (!_sources.any((s) => s.id == dirItem.id)) {
-      _sources = [..._sources, dirItem];
-    }
-    _commit();
-    return plugin;
-  }
-
-  void removeCustomPlugin(String pluginId) {
-    final updatedManifests = _settings.customPluginManifests
-        .where((raw) => _manifestId(raw) != pluginId)
-        .toList();
-    final disabled = _settings.disabledPluginIds
-        .where((id) => id != pluginId)
-        .toList();
-    _settings = _settings.copyWith(
-      customPluginManifests: updatedManifests,
-      disabledPluginIds: disabled,
-    );
-    _webImporter.reloadPlugins(
-      disabledPluginIds: disabled,
-      customManifestsJson: updatedManifests,
-    );
-    _sources = _sources.where((s) => s.id != 'src-$pluginId').toList();
-    _commit();
-  }
-
-  static String? _manifestId(String raw) {
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is Map<String, dynamic>) {
-        final rawId = (decoded['id'] as String? ?? '').trim();
-        if (rawId.isNotEmpty) return rawId;
-        final domains = decoded['domains'] as List<dynamic>?;
-        if (domains != null && domains.isNotEmpty) {
-          return 'custom-${domains.first.toString().toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-')}';
-        }
-      }
-    } catch (_) {}
-    return null;
-  }
+  SourceAdapterRegistry get adapterRegistry => _webImporter.adapterRegistry;
 
   /// Removes starter sample books/annotations bundled in v1.0.0–v1.2.0 while
   /// preserving every title, note, highlight, and stat added by the user.

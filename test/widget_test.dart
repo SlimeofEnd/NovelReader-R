@@ -36,7 +36,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Discover'));
     await tester.pumpAndSettle();
     expect(find.text('Discover'), findsWidgets);
-    expect(find.text('Plugins'), findsOneWidget);
+    expect(find.text('Plugins'), findsNothing);
     expect(find.text('Top picks'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Royal Road'),

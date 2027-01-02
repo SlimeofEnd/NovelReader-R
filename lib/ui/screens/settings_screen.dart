@@ -12,7 +12,6 @@ import 'achievements_screen.dart';
 import 'background_sound_screen.dart';
 import 'faq_screen.dart';
 import 'history_screen.dart';
-import 'plugins_screen.dart';
 import 'reader_settings_screen.dart';
 import 'settings_subscreens.dart';
 import 'sync_screen.dart';
@@ -807,21 +806,10 @@ class SettingsScreen extends StatelessWidget {
             const SizedBox(height: 18),
             _sectionHeader('COMMUNITY & EXTENSIONS', palette),
             _row(
-              icon: Icons.public_rounded,
-              title: 'Source Plugins',
-              subtitle:
-                  '${controller.pluginRegistry.allPlugins.length} modular site plugins · import custom JSON',
-              palette: palette,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => PluginsScreen(controller: controller),
-                ),
-              ),
-            ),
-            _row(
               icon: Icons.extension_outlined,
               title: 'Capability & Adapter Hub',
-              subtitle: 'OPDS, Comics, Audiobooks & sync interfaces',
+              subtitle:
+                  '${controller.adapterRegistry.allAdapters.length} site adapters · OPDS, Comics, Audio & sync',
               palette: palette,
               onTap: () => _showAdapterHubSheet(context),
             ),
@@ -876,7 +864,7 @@ class SettingsScreen extends StatelessWidget {
                 'What\'s New · v1.5.2 (Clean-Room)',
                 '• Upgraded Archive of Our Own (AO3) scraping (?view_adult=true, /navigate fallback, ?view_full_work=true, multi-author parsing, HTTP 429 retry & batch early-exit, single-chapter detection).\n'
                     '• Added interactive Ad & Tracker Blocker Shield inside the in-app browser (golden solid shield = UP, hollow = DOWN, per-site toggle, live blocked tracker sheet, cosmetic CSS & request blocking).\n'
-                    '• Modular Source Plugin architecture with 184 built-in plugins across EN, ZH (19), and JA (7), including MediaWiki (Baka-Tsuki, Wikisource), WordPress/Madara/Blogspot, Novel CMS/MTL, and Public Domain/EPUB portals — plus a Source Plugins manager with custom JSON manifest import.\n'
+                    '• Remade modular Adapter architecture with 184 built-in site adapters across EN, ZH (19), and JA (7), including MediaWiki (Baka-Tsuki, Wikisource), WordPress/Madara/Blogspot/Fictioneer, Novel CMS/MTL, and Public Domain/EPUB portals — plugin manager removed.\n'
                     '• Redesigned Library long-press options sheet (6-circle Reading Status incl. None), 3-column Arrange shelf grid (drag or tap-to-swap), multi-category Add to category checkboxes, and pure-Dart EPUB 3 export (Save as EPUB).',
               ),
             ),

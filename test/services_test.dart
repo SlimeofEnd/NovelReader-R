@@ -12,7 +12,9 @@ import 'package:novel_reader_r/models/settings.dart';
 import 'package:novel_reader_r/models/source_item.dart';
 import 'package:novel_reader_r/models/stats.dart';
 import 'package:novel_reader_r/services/ad_tracker_blocker.dart';
+import 'package:novel_reader_r/services/adapters/adapter_registry.dart';
 import 'package:novel_reader_r/services/adapters/fanfic_adapters.dart';
+import 'package:novel_reader_r/services/adapters/site_adapter.dart';
 import 'package:novel_reader_r/services/backup_service.dart';
 import 'package:novel_reader_r/services/dictionary_service.dart';
 import 'package:novel_reader_r/services/epub_exporter.dart';
@@ -22,8 +24,6 @@ import 'package:novel_reader_r/services/free_catalog_service.dart';
 import 'package:novel_reader_r/services/gamification_service.dart';
 import 'package:novel_reader_r/services/html_utils.dart';
 import 'package:novel_reader_r/services/novel_search_service.dart';
-import 'package:novel_reader_r/services/plugins/builtin_plugins.dart';
-import 'package:novel_reader_r/services/plugins/source_plugin.dart';
 import 'package:novel_reader_r/services/recap_service.dart';
 import 'package:novel_reader_r/services/sample_data.dart';
 import 'package:novel_reader_r/services/storage_service.dart';
@@ -2022,140 +2022,290 @@ No stars broke through.
     });
   });
 
-  group('Phase 24: Modular Source Plugin Architecture & Screenshot Sites', () {
-    test('buildDefaultPluginRegistry registers all families and omits excluded pirate/explicit mirrors', () {
-      final reg = buildDefaultPluginRegistry();
-      expect(reg.allPlugins.length, greaterThanOrEqualTo(100));
+  group('Phase 26: Remade Modular Adapter System (Plugin System Removed)', () {
+    test('buildDefaultAdapterRegistry registers all 184 unique adapters and excludes pirate/profanity mirrors', () {
+      final reg = buildDefaultAdapterRegistry();
+      expect(reg.allAdapters.length, 184);
 
-      for (final fam in [
-        SourcePluginFamily.core,
-        SourcePluginFamily.fanfic,
-        SourcePluginFamily.mediawiki,
-        SourcePluginFamily.wordpress,
-        SourcePluginFamily.novelCms,
-        SourcePluginFamily.publicDomain,
-      ]) {
+      final ids = reg.allAdapters.map((a) => a.id).toList();
+      expect(ids.toSet().length, ids.length, reason: 'Duplicate adapter ID found');
+
+      for (final fam in AdapterEngineFamily.values) {
         expect(
-          reg.allPlugins.any((p) => p.metadata.family == fam),
+          reg.allAdapters.any((a) => a.metadata.family == fam),
           isTrue,
-          reason: 'Missing plugin family: $fam',
+          reason: 'Missing adapter family: $fam',
         );
       }
 
-      // Representative sites across all 10 screenshots resolve to dedicated plugins.
-      final expectedDomains = <String, String>{
-        'https://www.baka-tsuki.org/project/index.php?title=Test': 'baka-tsuki',
-        'https://www.divinedaolibrary.com/test/': 'divinedaolibrary',
-        'https://www.foxaholic.com/novel/test/': 'foxaholic',
-        'https://freewebnovel.com/novel/test': 'freewebnovel',
-        'https://www.fanmtl.com/novel/test.html': 'fanmtl',
-        'https://wtr-lab.com/en/serie-123/test': 'wtr-lab',
-        'https://novelbuddy.io/novel/test': 'novelbuddy',
-        'https://novgo.net/novel/test': 'novgo',
-        'https://libread.com/novel/test': 'libread',
-        'https://novelfire.net/book/test': 'novelfire',
-        'https://lnmtl.com/novel/test': 'lnmtl',
-        'https://www.mvlempyr.io/novel/test': 'mvlempyr',
-        'https://bdebooks.com/en/books/test': 'bdebooks',
-        'https://cyrisia.com/series/test': 'cyrisia',
-        'https://lnori.com/series/test': 'lnori',
-        'https://www.novelcool.com/novel/test.html': 'novelcool',
-        'https://www.novelhall.com/test/': 'novelhall',
-        'https://panda-translations.com/novel/test': 'panda-translations',
-        'https://archiveofourown.org/works/2080878': 'otw-archive',
-        'https://forums.sufficientvelocity.com/threads/x.1/': 'xenforo',
-      };
-      for (final e in expectedDomains.entries) {
-        final match = reg.findForUri(Uri.parse(e.key));
-        expect(match?.id, e.value, reason: 'URL ${e.key}');
+      // Every single adapter resolves cleanly via its own primary domain.
+      for (final a in reg.allAdapters) {
+        final base = a.metadata.resolvedBaseUrl;
+        final sampleUri = Uri.parse(
+          base.contains('://') ? '$base/story/1' : 'https://$base/story/1',
+        );
+        final matched = reg.findForUri(sampleUri);
+        expect(
+          matched,
+          isNotNull,
+          reason: 'No adapter matched ${a.id} ($sampleUri)',
+        );
+        // Either matches itself directly or a higher-priority specialized adapter
+        // covering the same domain (e.g. sufficientvelocity.com -> xenforo).
+        expect(
+          matched!.id == a.id ||
+              (a.id == 'sufficientvelocity' && matched.id == 'xenforo'),
+          isTrue,
+          reason: 'Domain collision for ${a.id} ($sampleUri) -> ${matched.id}',
+        );
       }
+
+      // Language counts match screenshot totals.
+      expect(
+        reg.allAdapters.where((a) => a.metadata.language == 'zh').length,
+        19,
+      );
+      expect(
+        reg.allAdapters.where((a) => a.metadata.language == 'ja').length,
+        7,
+      );
 
       // Excluded pirate aggregators / explicit profanity mirror must NOT be bundled.
       for (final blocked in [
         'https://novelfull.com/test.html',
         'https://allnovelfull.net/test.html',
         'https://allnovel.org/test.html',
+        'https://readnovelfull.com/test.html',
         'https://fucknovelpia.com/test',
       ]) {
         expect(reg.findForUri(Uri.parse(blocked)), isNull, reason: blocked);
       }
+
+      // Commercial platforms explicitly carry public-preview status notes.
+      for (final id in ['goodnovel', 'qidian', 'read-qq', 'faloo', 'dengekibunko']) {
+        final note = reg.findById(id)?.metadata.statusNote ?? '';
+        expect(note.toLowerCase(), contains('public'), reason: id);
+      }
+
+      // Syosetu.org (Hameln) stays distinct from Syosetu.com (Narou).
+      expect(
+        reg.findForUri(Uri.parse('https://ncode.syosetu.com/n1234ab/'))?.id,
+        'syosetu',
+      );
+      expect(
+        reg.findForUri(Uri.parse('https://syosetu.org/novel/123/'))?.id,
+        'hameln',
+      );
     });
 
-    test('MediaWiki, WordPress/Madara, and Novel CMS plugins parse HTML cleanly', () {
-      final importer = WebNovelImporter();
+    test('Every TemplateSourceAdapter can add a novel (TOC) and open a chapter cleanly via MockClient', () async {
+      final reg = buildDefaultAdapterRegistry();
+      final templates = reg.allAdapters.whereType<TemplateSourceAdapter>().toList();
+      expect(templates.length, greaterThanOrEqualTo(160));
 
-      // MediaWiki (Baka-Tsuki): strips .toc/.mw-editsection noise.
-      const btHtml = '''
+      for (final adapter in templates) {
+        final domain = adapter.metadata.primaryDomain;
+        final fam = adapter.metadata.family;
+        final lang = adapter.metadata.language;
+        final novelUrl = 'https://$domain/novel/sample-story/';
+        final ch1Url = 'https://$domain/novel/sample-story/chapter-1/';
+        final ch2Url = 'https://$domain/novel/sample-story/chapter-2/';
+
+        final String novelHtml;
+        final String chapterHtml;
+        if (fam == AdapterEngineFamily.mediawiki) {
+          novelHtml = '''
 <html><body>
-  <h1 id="firstHeading">Moonlight Tale</h1>
+  <h1 id="firstHeading">Moonlight Volume</h1>
   <div class="mw-parser-output">
-    <div class="toc"><ul><li>Contents noise</li></ul></div>
-    <p>Chapter opening paragraph.<span class="mw-editsection">[edit]</span></p>
-    <p>Second clean paragraph.</p>
+    <div class="toc"><ul><li><a href="#sec">Contents noise</a></li></ul></div>
+    <ul>
+      <li><a href="/wiki/File:Cover.jpg">File:Cover.jpg</a></li>
+      <li><a href="/wiki/Special:Search">Special:Search</a></li>
+      <li><a href="$ch1Url">Chapter 1: Dawn</a></li>
+      <li><a href="$ch2Url">Chapter 2: Harbor</a></li>
+    </ul>
   </div>
 </body></html>''';
-      final btParas = importer.parseChapterHtml(
-        btHtml,
-        Uri.parse('https://www.baka-tsuki.org/project/index.php?title=Test:Ch1'),
-      );
-      expect(btParas, ['Chapter opening paragraph.', 'Second clean paragraph.']);
-
-      // Madara WordPress (Foxaholic): reverses newest-first TOC & extracts reading-content.
-      const madaraNovel = '''
+          chapterHtml = '''
+<html><body>
+  <h1 id="firstHeading">Chapter 1: Dawn</h1>
+  <div class="mw-parser-output">
+    <p>Morning mist drifted over the lantern harbor.<span class="mw-editsection">[edit]</span></p>
+    <p>The lookout rang the brass bell twice before sunrise.</p>
+  </div>
+</body></html>''';
+        } else if (lang == 'zh') {
+          novelHtml = '''
+<html><head><meta charset="utf-8" /></head><body>
+  <h1 class="book-name">星海行纪</h1>
+  <span class="author">林风</span>
+  <div id="intro"><p>少年踏上前往群星海岸的旅程。</p></div>
+  <div id="list">
+    <dl>
+      <dd><a href="$ch1Url">第一章 晨雾港</a></dd>
+      <dd><a href="$ch2Url">第二章 灯塔钟声</a></dd>
+    </dl>
+  </div>
+</body></html>''';
+          chapterHtml = '''
+<html><head><meta charset="utf-8" /></head><body>
+  <div id="chaptercontent">
+    <div class="txtinfo">作者：林风</div>
+    <p>山雨欲来，灯火摇曳。</p>
+    <p>少年推开木门，望向远处的石桥。</p>
+  </div>
+</body></html>''';
+        } else if (lang == 'ja') {
+          novelHtml = '''
+<html><head><meta charset="utf-8" /></head><body>
+  <h1 class="p-novel__title">星灯の港</h1>
+  <div class="p-novel__author">佐藤健</div>
+  <div class="p-novel__summary"><p>霧の港町から始まる静かな航海記。</p></div>
+  <div class="index_box">
+    <a href="$ch1Url">第1話 朝の霧</a>
+    <a href="$ch2Url">第2話 港の鐘</a>
+  </div>
+</body></html>''';
+          chapterHtml = '''
+<html><head><meta charset="utf-8" /></head><body>
+  <div class="p-novel__body">
+    <div class="novel_bn"><a href="#">次へ</a></div>
+    <p>朝の霧が石畳を包んでいた。</p>
+    <p>旅人は静かにランタンを灯した。</p>
+  </div>
+</body></html>''';
+        } else if (fam == AdapterEngineFamily.wordpress) {
+          novelHtml = '''
 <html><body>
   <div class="post-title"><h1>Amber Citadel</h1></div>
   <div class="author-content"><a href="#">L. Lin</a></div>
-  <div class="summary__content"><p>A quiet tale.</p></div>
+  <div class="summary__content"><p>A quiet tale across the hills.</p></div>
   <ul class="main version-chap">
-    <li><a href="https://www.foxaholic.com/novel/amber/ch-2/">Chapter 2</a></li>
-    <li><a href="https://www.foxaholic.com/novel/amber/ch-1/">Chapter 1</a></li>
+    <li><a href="$ch2Url">Chapter 2: Salt Bell</a></li>
+    <li><a href="$ch1Url">Chapter 1: Brass Map</a></li>
+    <li><a href="https://$domain/wp-login.php">Login</a></li>
   </ul>
 </body></html>''';
-      final mRes = importer.parseHtmlEntry(
-        madaraNovel,
-        Uri.parse('https://www.foxaholic.com/novel/amber/'),
-      );
-      expect(mRes.novel.title, 'Amber Citadel');
-      expect(mRes.novel.author, 'L. Lin');
-      expect(mRes.novel.chapters.first.title, 'Chapter 1');
-      expect(mRes.novel.chapters.last.title, 'Chapter 2');
-
-      // Novel CMS (Free Web Novel): extracts #chr-content cleanly.
-      const fwnCh = '''
+          chapterHtml = '''
 <html><body>
-  <div id="chr-content">
-    <div class="adsbygoogle">ad</div>
-    <p>The lantern flickered over the canal.</p>
-    <p>Footsteps echoed across the bridge.</p>
+  <div class="reading-content">
+    <div class="ad-slot"><div class="inner">Ad noise</div></div>
+    <p>Morning mist clung to the cobblestones around the harbor square.</p>
+    <p>The courier tightened his satchel strap and looked up at the tower.</p>
   </div>
 </body></html>''';
-      expect(
-        importer.parseChapterHtml(
-          fwnCh,
-          Uri.parse('https://freewebnovel.com/novel/test/chapter-1'),
-        ),
-        [
-          'The lantern flickered over the canal.',
-          'Footsteps echoed across the bridge.',
-        ],
-      );
+        } else {
+          novelHtml = '''
+<html><body>
+  <h1 class="novel-title">Silver Meridian</h1>
+  <span itemprop="author">N. Okafor</span>
+  <div class="desc-text"><p>Cartographers mapping shifting islands at dawn.</p></div>
+  <ul class="chapter-list">
+    <li><a href="$ch1Url">Chapter 1: Brass Map</a></li>
+    <li><a href="$ch2Url">Chapter 2: Reef Line</a></li>
+    <li><a href="https://$domain/login">Login</a></li>
+  </ul>
+</body></html>''';
+          chapterHtml = '''
+<html><body>
+  <div id="chr-content">
+    <div class="adsbygoogle"><div class="inner">Sponsored</div></div>
+    <p>The lantern flickered over the quiet canal as dawn broke.</p>
+    <p>Footsteps echoed softly across the wet stone bridge.</p>
+  </div>
+</body></html>''';
+        }
 
-      // Search URL template from plugin metadata.
-      expect(
-        NovelSearchService.buildSourceSearchUrl(
-          const SourceDirectoryItem(
-            id: 'src-baka-tsuki',
-            name: 'Baka-Tsuki',
-            domain: 'baka-tsuki.org',
-            baseUrl: 'https://www.baka-tsuki.org',
-          ),
-          'Spice and Wolf',
-        ),
-        'https://www.baka-tsuki.org/project/index.php?search=Spice+and+Wolf',
-      );
+        final client = MockClient((req) async {
+          final target = req.url.toString();
+          if (target == novelUrl) {
+            return http.Response(
+              novelHtml,
+              200,
+              headers: {'content-type': 'text/html; charset=utf-8'},
+            );
+          }
+          if (target == ch1Url) {
+            return http.Response(
+              chapterHtml,
+              200,
+              headers: {'content-type': 'text/html; charset=utf-8'},
+            );
+          }
+          return http.Response('Not found', 404);
+        });
+
+        final importer = WebNovelImporter(client: client);
+        final imported = await importer.importFromUrl(novelUrl);
+        expect(
+          imported.novel.chapters.length,
+          2,
+          reason: 'Expected 2 chapters when adding story from ${adapter.id} ($domain)',
+        );
+        expect(
+          imported.novel.chapters.first.sourceUrl,
+          ch1Url,
+          reason: 'Expected Chapter 1 first (proper ordering) on ${adapter.id}',
+        );
+        expect(imported.novel.chapters.first.isDownloaded, isFalse);
+
+        final opened = await importer.fetchChapter(imported.novel.chapters.first);
+        expect(opened.isDownloaded, isTrue, reason: 'Failed to open chapter on ${adapter.id}');
+        expect(
+          opened.paragraphs.length,
+          greaterThanOrEqualTo(2),
+          reason: 'Empty/short chapter body on ${adapter.id}: ${opened.paragraphs}',
+        );
+        final joined = opened.paragraphs.join(' ');
+        expect(joined, isNot(contains('Ad noise')), reason: 'Noise leaked on ${adapter.id}');
+        expect(joined, isNot(contains('Sponsored')), reason: 'Ad leaked on ${adapter.id}');
+      }
     });
 
-    test('AppController supports toggling plugins, importing/removing JSON manifests, and merging new built-in sources on upgrade', () async {
+    test('HtmlUtils balanced noise removal, unsupported charset error, and legacy plugin settings upgrade', () async {
+      // Balanced noise removal must not truncate sibling paragraphs after nested div noise.
+      const nestedNoiseHtml = '''
+<div class="reading-content">
+  <div class="ad-slot"><div class="ad-inner"><span>Buy now</span></div></div>
+  <p>First clean story paragraph survives nested noise.</p>
+  <p>Second clean story paragraph also survives intact.</p>
+</div>''';
+      final cleaned = HtmlUtils.removeElementsMatching(
+        nestedNoiseHtml,
+        RegExp(r'''<div[^>]+class=["'][^"']*\bad-slot\b[^"']*["'][^>]*>'''),
+      );
+      expect(cleaned, contains('First clean story paragraph'));
+      expect(cleaned, contains('Second clean story paragraph'));
+      expect(cleaned, isNot(contains('Buy now')));
+
+      // Legacy GBK response containing replacement characters fails honestly instead of saving mojibake.
+      final gbkClient = MockClient((_) async => http.Response.bytes(
+            [0x3C, 0x68, 0x74, 0x6D, 0x6C, 0x3E, 0xC4, 0xE3, 0xBA, 0xC3, 0x3C, 0x2F, 0x68, 0x74, 0x6D, 0x6C, 0x3E],
+            200,
+            headers: {'content-type': 'text/html; charset=gbk'},
+          ));
+      final gbkImporter = WebNovelImporter(client: gbkClient);
+      expect(
+        () => gbkImporter.importFromUrl('https://www.69shuba.com/book/123.htm'),
+        throwsA(isA<ImportException>().having(
+          (e) => e.message.toLowerCase(),
+          'message',
+          contains('gbk'),
+        )),
+      );
+
+      // Legacy settings JSON containing removed plugin keys deserializes cleanly without errors.
+      final legacySettings = ReaderSettings.fromJson({
+        'themePreset': 'sepia',
+        'disabledPluginIds': ['baka-tsuki'],
+        'customPluginManifests': ['{"id":"old"}'],
+      });
+      expect(legacySettings.themePreset, ReaderThemePreset.sepia);
+      expect(legacySettings.toJson().containsKey('disabledPluginIds'), isFalse);
+      expect(legacySettings.toJson().containsKey('customPluginManifests'), isFalse);
+
+      // AppController merges newly added built-in adapter sources while preserving user favorites.
       final backend = InMemoryStorageBackend();
       final legacyBackup = AppBackup(
         exportedAt: DateTime(2026, 1, 1),
@@ -2181,127 +2331,38 @@ No stars broke through.
         activity: const ReadingActivity(),
       );
       await StorageService(backend: backend).saveState(legacyBackup.toJson());
-
       final ctrl = AppController(storage: StorageService(backend: backend));
       await ctrl.init();
-      // Preserves existing custom source AND adds new built-in plugin sources.
+      expect(ctrl.adapterRegistry.allAdapters.length, 184);
       expect(ctrl.sources.any((s) => s.id == 'src-my-custom' && s.isFavorite), isTrue);
       expect(ctrl.sources.any((s) => s.domain == 'baka-tsuki.org'), isTrue);
-      expect(ctrl.sources.any((s) => s.domain == 'freewebnovel.com'), isTrue);
-
-      // Toggle plugin off and back on.
-      ctrl.togglePlugin('baka-tsuki', false);
-      expect(ctrl.pluginRegistry.isEnabled('baka-tsuki'), isFalse);
-      expect(
-        ctrl.pluginRegistry.findForUri(Uri.parse('https://www.baka-tsuki.org/a')),
-        isNull,
-      );
-      ctrl.togglePlugin('baka-tsuki', true);
-      expect(ctrl.pluginRegistry.isEnabled('baka-tsuki'), isTrue);
-
-      // Import custom JSON declarative plugin manifest & verify extraction + removal.
-      final manifest = jsonEncode({
-        'id': 'my-press',
-        'name': 'My Press',
-        'domains': ['mypress.example'],
-        'profile': {
-          'chapterBodyPatterns': [r'''<div[^>]+class=["']story-copy["'][^>]*>'''],
-        },
-      });
-      final installed = ctrl.importCustomPluginJson(manifest);
-      expect(installed.id, 'my-press');
-      expect(ctrl.sources.any((s) => s.id == 'src-my-press'), isTrue);
-      final parsed = ctrl.webImporter.parseChapterHtml(
-        '<div class="story-copy"><p>Custom plugin body.</p></div>',
-        Uri.parse('https://mypress.example/ch/1'),
-      );
-      expect(parsed, ['Custom plugin body.']);
-
-      ctrl.removeCustomPlugin('my-press');
-      expect(ctrl.pluginRegistry.findById('my-press'), isNull);
-      expect(ctrl.sources.any((s) => s.id == 'src-my-press'), isFalse);
+      expect(ctrl.sources.any((s) => s.domain == '69shuba.com'), isTrue);
+      expect(ctrl.sources.any((s) => s.domain == 'syosetu.org'), isTrue);
       ctrl.dispose();
     });
-  });
 
-  group('Phase 25: Additional EN P–X, ZH (19), and JA (5 New) Plugins', () {
-    test('registers 184 built-in plugins with unique IDs and excludes readnovelfull.com', () {
-      final reg = buildDefaultPluginRegistry();
-      expect(reg.allPlugins.length, 184);
-
-      final ids = reg.allPlugins.map((p) => p.id).toList();
-      expect(ids.toSet().length, ids.length, reason: 'Duplicate plugin ID found');
-
-      // Language counts match screenshot totals.
-      final zhCount =
-          reg.allPlugins.where((p) => p.metadata.language == 'zh').length;
-      final jaCount =
-          reg.allPlugins.where((p) => p.metadata.language == 'ja').length;
-      expect(zhCount, 19);
-      expect(jaCount, 7); // 2 existing (Syosetu, Kakuyomu) + 5 new
-
-      // Representative routing across EN P–X, ZH, and JA domains.
-      final expectedDomains = <String, String>{
-        'https://penguin-squad.com/novel/test': 'penguin-squad',
-        'https://ranobes.net/novels/123-test.html': 'ranobes',
-        'https://ranobes.top/novels/123-test.html': 'ranobes-top',
-        'https://readnovel.eu/book/test': 'readnovel-eu',
-        'https://secondlifetranslations.com/novel/test/': 'secondlifetranslations',
-        'https://skydemonorder.com/projects/test': 'skydemonorder',
-        'https://sonicmtl.com/novel/test/': 'sonicmtl',
-        'https://translation.harish.id/novel/test': 'translation-harish-id',
-        'https://vagabondstoryteller.blogspot.com/2026/01/ch1.html': 'vagabondstoryteller',
-        'https://woopread.com/series/test/': 'woopread',
-        'https://wordrain69.com/manga/test/': 'wordrain69',
-        'https://wuxia.city/book/test': 'wuxia-city',
-        'https://wuxia.click/novel/test': 'wuxia-click',
-        'https://wuxiaspot.com/novel/test.html': 'wuxiaspot',
-        'https://xnovel.me/novel/test': 'xnovel',
-        'https://www.69shuba.com/book/12345.htm': '69shuba',
-        'https://8book.com/novelbooks/12345/': '8book',
-        'https://biquge.tw/book/12345/': 'biquge-tw',
-        'https://www.hetushu.com/book/123/index.html': 'hetushu',
-        'https://ixdzs.hk/read/123/': 'ixdzs-hk',
-        'https://m.wfxs.tw/xs-123/': 'wfxs-tw',
-        'https://n.novelia.cc/novel/syosetu/n1234': 'novelia-cc',
-        'https://www.qidian.com/book/1001/': 'qidian',
-        'https://read.qq.com/book-detail/1001': 'read-qq',
-        'https://wap.faloo.com/12345.html': 'faloo',
-        'https://www.wenku8.net/novel/1/123/index.htm': 'wenku8',
-        'https://www.zhenhunxiaoshuo.com/123.html': 'zhenhunxiaoshuo',
-        'https://www.akatsuki-novels.com/stories/index/novel_id~1': 'akatsuki-novels',
-        'https://www.alphapolis.co.jp/novel/1/2': 'alphapolis',
-        'https://dengekibunko.jp/product/test': 'dengekibunko',
-        'https://novelup.plus/story/123': 'novelup-plus',
-        'https://syosetu.org/novel/123/': 'hameln',
-      };
-      for (final e in expectedDomains.entries) {
-        final match = reg.findForUri(Uri.parse(e.key));
-        expect(match?.id, e.value, reason: 'URL ${e.key}');
-      }
-
-      // Commercial platforms explicitly carry public-preview status notes.
-      for (final id in ['qidian', 'read-qq', 'faloo', 'dengekibunko']) {
-        final note = reg.findById(id)?.metadata.statusNote ?? '';
-        expect(note.toLowerCase(), contains('public'), reason: id);
-      }
-
-      // readnovelfull.com pirate-mirror clone must NOT be bundled.
-      expect(
-        reg.findForUri(Uri.parse('https://readnovelfull.com/test.html')),
-        isNull,
-      );
-      // Syosetu.org (Hameln) must stay distinct from Syosetu.com (Narou).
-      expect(
-        reg.findForUri(Uri.parse('https://ncode.syosetu.com/n1234ab/'))?.id,
-        'syosetu',
-      );
-    });
-
-    test('Blogspot .post-body, Chinese #chaptercontent/.txtnav, and Japanese #honbun/.p-novel__body parse cleanly', () {
+    test('MediaWiki, Blogspot, Ranobes, Chinese, and Japanese HTML fixtures parse accurately', () {
       final importer = WebNovelImporter();
 
-      // Blogspot / Blogger (Vagabond Storyteller)
+      // MediaWiki (Baka-Tsuki): strips .toc/.mw-editsection & skips File:/Special:/redlink.
+      const btHtml = '''
+<html><body>
+  <h1 id="firstHeading">Moonlight Tale</h1>
+  <div class="mw-parser-output">
+    <div class="toc"><ul><li>Contents noise</li></ul></div>
+    <p>Chapter opening paragraph.<span class="mw-editsection">[edit]</span></p>
+    <p>Second clean paragraph.</p>
+  </div>
+</body></html>''';
+      expect(
+        importer.parseChapterHtml(
+          btHtml,
+          Uri.parse('https://www.baka-tsuki.org/project/index.php?title=Test:Ch1'),
+        ),
+        ['Chapter opening paragraph.', 'Second clean paragraph.'],
+      );
+
+      // Blogspot (Vagabond Storyteller)
       const blogHtml = '''
 <html><body>
   <h3 class="post-title">Chapter 1: Lantern Road</h3>
@@ -2310,16 +2371,16 @@ No stars broke through.
     <p>The courier tightened his satchel strap.</p>
   </div>
 </body></html>''';
-      final blogParsed = importer.parseChapterHtml(
-        blogHtml,
-        Uri.parse('https://vagabondstoryteller.blogspot.com/2026/01/ch1.html'),
+      expect(
+        importer.parseChapterHtml(
+          blogHtml,
+          Uri.parse('https://vagabondstoryteller.blogspot.com/2026/01/ch1.html'),
+        ),
+        [
+          'Morning mist clung to the cobblestones.',
+          'The courier tightened his satchel strap.',
+        ],
       );
-      expect(blogParsed, [
-        'Morning mist clung to the cobblestones.',
-        'The courier tightened his satchel strap.',
-      ]);
-
-      // Blogspot search URL template
       expect(
         NovelSearchService.buildSourceSearchUrl(
           const SourceDirectoryItem(
@@ -2333,69 +2394,37 @@ No stars broke through.
         'https://vagabondstoryteller.blogspot.com/search?q=lantern+road',
       );
 
-      // Chinese .txtnav (69shuba style) & #chaptercontent (biquge style)
-      const zhTxtNav = '''
+      // Ranobes #arrticle container
+      const ranobesHtml = '''
 <html><body>
-  <div class="txtnav">
-    <div class="txtinfo">2026-01-01 作者：林风</div>
-    <p>山雨欲来，灯火摇曳。</p>
-    <p>少年推开木门，望向远处的石桥。</p>
-    <div class="bottom-ad"><div class="adsbygoogle">ad</div></div>
+  <div id="arrticle">
+    <p>The glass observatory rotated slowly above the cloud line.</p>
+    <p>Below, the harbor lanterns blinked like constellations.</p>
   </div>
 </body></html>''';
       expect(
         importer.parseChapterHtml(
-          zhTxtNav,
-          Uri.parse('https://www.69shuba.com/txt/12345/1.htm'),
+          ranobesHtml,
+          Uri.parse('https://ranobes.net/chapters/12345.html'),
         ),
-        ['山雨欲来，灯火摇曳。', '少年推开木门，望向远处的石桥。'],
+        [
+          'The glass observatory rotated slowly above the cloud line.',
+          'Below, the harbor lanterns blinked like constellations.',
+        ],
       );
 
-      const zhChapterContent = '''
-<html><body>
-  <div id="chaptercontent">
-    <p>晨雾笼罩着青石板路。</p>
-    <p>信使系紧了肩上的布囊。</p>
-  </div>
-</body></html>''';
+      // Search URL template from adapter metadata.
       expect(
-        importer.parseChapterHtml(
-          zhChapterContent,
-          Uri.parse('https://biquge.tw/book/12345/1.html'),
+        NovelSearchService.buildSourceSearchUrl(
+          const SourceDirectoryItem(
+            id: 'src-baka-tsuki',
+            name: 'Baka-Tsuki',
+            domain: 'baka-tsuki.org',
+            baseUrl: 'https://www.baka-tsuki.org',
+          ),
+          'Spice and Wolf',
         ),
-        ['晨雾笼罩着青石板路。', '信使系紧了肩上的布囊。'],
-      );
-
-      // Japanese #honbun (Hameln style) & .p-novel__body (NovelUp+ / modern JP style)
-      const jaHonbun = '''
-<html><body>
-  <div id="honbun">
-    <p>朝の霧が石畳を包んでいた。</p>
-    <p>旅人は静かにランタンを灯した。</p>
-  </div>
-</body></html>''';
-      expect(
-        importer.parseChapterHtml(
-          jaHonbun,
-          Uri.parse('https://syosetu.org/novel/123/1.html'),
-        ),
-        ['朝の霧が石畳を包んでいた。', '旅人は静かにランタンを灯した。'],
-      );
-
-      const jaNovelBody = '''
-<html><body>
-  <div class="p-novel__body">
-    <div class="novel_bn"><a href="#">次へ</a></div>
-    <p>港の鐘が遠くで鳴った。</p>
-    <p>潮風が頬を撫でていく。</p>
-  </div>
-</body></html>''';
-      expect(
-        importer.parseChapterHtml(
-          jaNovelBody,
-          Uri.parse('https://novelup.plus/story/123/456'),
-        ),
-        ['港の鐘が遠くで鳴った。', '潮風が頬を撫でていく。'],
+        'https://www.baka-tsuki.org/project/index.php?search=Spice+and+Wolf',
       );
     });
   });

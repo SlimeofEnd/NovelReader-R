@@ -29,12 +29,18 @@ lib/
     storage_service.dart       # StorageBackend (IO / Web / Memory) + atomic JSON store
     epub_parser.dart           # Pure-Dart EPUB (ZIP + OPF/NCX/NAV/XHTML) parser
     txt_parser.dart            # Chapter-splitting plain-text importer
-    web_novel_importer.dart    # WebNovelImporter delegating to SourcePluginRegistry
-    plugins/                   # Modular SourcePlugin framework + 184 built-in site plugins
-      source_plugin.dart       # SourcePlugin, SourcePluginRegistry, DeclarativeHtmlPlugin (JSON manifests)
-      builtin_plugins.dart     # Default registry assembly & custom manifest loader
-      sites/                   # Engine/language modules (core, mediawiki, wordpress, novel_cms, chinese, japanese, epub_media)
-    adapters/                  # Specialized fanfic parsers (OTW/AO3, XenForo, eFiction, FFN, Wattpad, etc.)
+    web_novel_importer.dart    # WebNovelImporter delegating to SourceAdapterRegistry
+    adapters/                  # Remade modular adapter system (184 built-in site adapters)
+      site_adapter.dart        # SourceSiteAdapter, SourceAdapterRegistry, TemplateSourceAdapter
+      adapter_registry.dart    # Unified registry assembly & default Discover directory
+      core_adapters.dart       # 16 core/fanfic wrappers (Demo, Gutenberg, SE, RR, SH, Syosetu, Kakuyomu, etc.)
+      fanfic_adapters.dart     # Specialized fanfic parsers (OTW/AO3, XenForo, eFiction 33+, FFN, Wattpad, TTH, Quotev, 27+ global)
+      mediawiki_adapter.dart   # MediaWikiAdapter (Baka-Tsuki, Wikisource) w/ namespace & footnote filtering
+      wordpress_adapters.dart  # 66 WordPress / Madara / Blogspot / Fictioneer / WoopRead adapters
+      novel_cms_adapters.dart  # 60 Novel CMS / MTL adapters (incl. Ranobes)
+      chinese_adapters.dart    # 19 Chinese (zh) adapters (incl. Hetushu, Zhenhunxiaoshuo)
+      japanese_adapters.dart   # 5 new Japanese (ja) adapters (Hameln, AlphaPolis, Akatsuki, NovelUp+, Dengeki)
+      catalog_media_adapters.dart # 16 public-domain, EPUB-catalog & mixed-media adapters
     ad_tracker_blocker.dart    # Pure-Dart ad/tracker domain & cosmetic JS blocker for InAppBrowserScreen
     epub_exporter.dart         # Pure-Dart EPUB 3 archive exporter (Save as EPUB)
     term_replacer.dart         # Ordered find/replace engine + .txt import/export
@@ -55,8 +61,7 @@ lib/
     home_shell.dart            # Customizable floating bottom tab bar (4–6 tabs) + Resume pill
     screens/
       library_screen.dart      # Unified shelf, long-press options sheet, 3-col Arrange grid, Lamp rewards
-      discover_screen.dart     # 184-plugin directory (EN, JA 7, ZH 19), Top picks, search, Plugins button
-      plugins_screen.dart      # Source Plugins manager (family chips, toggles, custom JSON import)
+      discover_screen.dart     # 184-adapter directory (EN, JA 7, ZH 19), Top picks, search, Edit mode
       in_app_browser_screen.dart # Embedded WebView + golden/hollow Ad & Tracker Shield toggle
       novel_detail_screen.dart # Cover, metadata edit, 100-ch groups, terms, recap, notebook, translation
       reader_screen.dart       # Scroll/Slide/Curl/Dual-page, RSVP Speed Read, RTL, search, selection actions

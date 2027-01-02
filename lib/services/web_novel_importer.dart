@@ -5,8 +5,8 @@ import 'package:http/http.dart' as http;
 import '../models/novel.dart';
 import 'epub_parser.dart';
 import 'html_utils.dart';
-import 'plugins/builtin_plugins.dart';
-import 'plugins/source_plugin.dart';
+import 'adapters/adapter_registry.dart';
+import 'adapters/site_adapter.dart';
 
 class ImportResult {
   const ImportResult({
@@ -60,7 +60,7 @@ class GenericHtmlSourceAdapter implements NovelSourceAdapter {
   static Future<String> getHtml(Uri uri, http.Client client) async {
     final response = await client
         .get(uri, headers: HtmlUtils.defaultHeaders)
-        .timeout(const Duration(seconds: 12));
+        .timeout(const Duration(seconds: 15));
     final body = HtmlUtils.decodeResponseBody(response);
     if (HtmlUtils.looksLikeChallengePage(response.statusCode, body)) {
       throw ImportException(
@@ -73,10 +73,27 @@ class GenericHtmlSourceAdapter implements NovelSourceAdapter {
         '${uri.host} requires sign-in (HTTP 401). Only publicly accessible pages can be imported.',
       );
     }
+    if (response.statusCode == 403) {
+      throw ImportException(
+        '${uri.host} denied direct access (HTTP 403). Open the page in the in-app browser or try another public source.',
+      );
+    }
+    if (response.statusCode == 429) {
+      throw ImportException(
+        '${uri.host} is rate-limiting requests (HTTP 429). Wait a few moments and try again.',
+      );
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw ImportException(
         'Could not fetch page from ${uri.host} (HTTP ${response.statusCode}). '
         'Only publicly accessible pages can be imported.',
+      );
+    }
+    final unsupported = HtmlUtils.detectUnsupportedCharset(response);
+    if (unsupported != null && body.contains('\uFFFD')) {
+      throw ImportException(
+        '${uri.host} uses legacy "$unsupported" text encoding that cannot be decoded directly offline. '
+        'Open the page in the in-app browser to read or import it cleanly.',
       );
     }
     return body;
@@ -299,15 +316,19 @@ class GenericHtmlSourceAdapter implements NovelSourceAdapter {
     );
 
     final chapterTitleRe = RegExp(
-      r'\b(?:chapter|chap|ch|episode|ep|part|section|prologue|epilogue|interlude|side\s*story|vol(?:ume)?)\b\.?\s*(?:\d+|[ivxlcdm]+\b|:)?',
+      r'(?:\b(?:chapter|chap|ch|episode|ep|part|section|prologue|epilogue|interlude|side\s*story|vol(?:ume)?)\b\.?\s*(?:\d+|[ivxlcdm]+\b|:)?|第\s*[0-9０-９零〇一二两三四五六七八九十百千]+\s*[章节回话話節集卷])',
       caseSensitive: false,
     );
     final chapterUrlRe = RegExp(
-      r'/(?:chapter|chap|ch|episode|ep|read|works/\d+/chapters|readfic/\d+|fanfic/c)[/\-_]?\d*',
+      r'(?:/(?:chapter|chap|ch|episode|ep|read|works/\d+/chapters|readfic/\d+|fanfic/c)[/\-_]?\d*|/(?:book|novel|read|txt)/\d+/\d+(?:\.html?)?$)',
       caseSensitive: false,
     );
     final junkRe = RegExp(
-      r'\b(?:login|sign\s*in|register|sign\s*up|account|privacy|terms|cookie|contact|about|discord|patreon|ko-fi|donate|comment|rss|bookmark|follow|report|home|latest|popular|ranking|browse|search|tag|genre|next|prev|previous|page\s*\d+)\b',
+      r'\b(?:login|sign\s*in|register|sign\s*up|account|privacy|terms|cookie|contact|about|discord|patreon|ko-fi|donate|comment|rss|bookmark|follow|report|home|latest|popular|ranking|browse|search|tag|genre|next|prev|previous|page\s*\d+|add\s*a?\s*review|recommend|challenge)\b',
+      caseSensitive: false,
+    );
+    final badPathRe = RegExp(
+      r'(?:\.(?:jpe?g|png|webp|gif|svg|avif|pdf|zip|css|js)$|/wp-content/uploads/|addreview\.php|recommend\.php|challenges\.php|/ihantsuhou/|/comments?)',
       caseSensitive: false,
     );
     final selfClean = uri.toString().split('#').first;
@@ -324,10 +345,15 @@ class GenericHtmlSourceAdapter implements NovelSourceAdapter {
           uri.host.replaceFirst('www.', '')) {
         continue;
       }
+      if (badPathRe.hasMatch(linkUri.path.toLowerCase()) ||
+          badPathRe.hasMatch(linkUri.toString().toLowerCase())) {
+        continue;
+      }
       if (!inDedicatedContainer && junkRe.hasMatch(label)) continue;
-      final hasChapterQuery = linkUri.queryParameters.containsKey('chapter') ||
-          linkUri.queryParameters.containsKey('chap') ||
-          linkUri.queryParameters.containsKey('ch');
+      final hasChapterQuery = (linkUri.queryParameters.containsKey('chapter') ||
+              linkUri.queryParameters.containsKey('chap') ||
+              linkUri.queryParameters.containsKey('ch')) &&
+          !badPathRe.hasMatch(linkUri.path.toLowerCase());
       if (inDedicatedContainer ||
           hasChapterQuery ||
           chapterTitleRe.hasMatch(label) ||
@@ -1012,13 +1038,29 @@ class SyosetuAdapter extends GenericHtmlSourceAdapter {
 
     final chapters = <Chapter>[];
     final seen = <String>{};
-    for (final m in RegExp(
-      r'''<a[^>]+href=["']([^"']+/n[a-z0-9]+/\d+/?)["'][^>]*>([\s\S]*?)</a>''',
-      caseSensitive: false,
-    ).allMatches(html)) {
-      final resolved = HtmlUtils.resolveUrl(uri, m.group(1));
+    final ncodeMatch =
+        RegExp(r'^/(n[a-z0-9]+)(?:/|$)', caseSensitive: false).firstMatch(uri.path);
+    final ncode = ncodeMatch?.group(1)?.toLowerCase();
+    final epHrefRe = ncode != null
+        ? RegExp(
+            '<a[^>]+href=["\']([^"\']*/${RegExp.escape(ncode)}/\\d+/?)["\'][^>]*>([\\s\\S]*?)</a>',
+            caseSensitive: false,
+          )
+        : RegExp(
+            r'''<a[^>]+href=["']([^"']*/n[a-z0-9]+/\d+/?)["'][^>]*>([\s\S]*?)</a>''',
+            caseSensitive: false,
+          );
+    for (final m in epHrefRe.allMatches(html)) {
+      final rawHref = m.group(1) ?? '';
+      if (rawHref.toLowerCase().contains('/ihantsuhou/')) continue;
+      final resolved = HtmlUtils.resolveUrl(uri, rawHref);
       final chTitle = HtmlUtils.cleanText(m.group(2) ?? '');
       if (resolved == null || chTitle.isEmpty || !seen.add(resolved)) continue;
+      final parsedUri = Uri.tryParse(resolved);
+      if (parsedUri != null &&
+          parsedUri.path.toLowerCase().contains('/ihantsuhou/')) {
+        continue;
+      }
       chapters.add(
         Chapter(
           id: '$novelId-ch-${chapters.length}',
@@ -1111,6 +1153,7 @@ class KakuyomuAdapter extends GenericHtmlSourceAdapter {
             : null;
         if (apollo != null) {
           final work = apollo['Work:${workIdMatch.group(1)}'];
+          final orderedEpRefs = <String>[];
           if (work is Map<String, dynamic>) {
             nextTitle = work['title'] as String?;
             nextSynopsis = work['introduction'] as String?;
@@ -1119,15 +1162,32 @@ class KakuyomuAdapter extends GenericHtmlSourceAdapter {
               final a = apollo[authorRef] as Map<String, dynamic>;
               nextAuthor = (a['activityName'] ?? a['name']) as String?;
             }
+            // Respect explicit Work.tableOfContents -> episodeUnions order.
+            final tocList = work['tableOfContents'];
+            if (tocList is List) {
+              for (final tocItem in tocList) {
+                final tocMap = (tocItem is Map && tocItem['__ref'] is String)
+                    ? apollo[tocItem['__ref'] as String]
+                    : tocItem;
+                if (tocMap is Map<String, dynamic>) {
+                  final unions = tocMap['episodeUnions'];
+                  if (unions is List) {
+                    for (final u in unions) {
+                      if (u is Map && u['__ref'] is String) {
+                        orderedEpRefs.add(u['__ref'] as String);
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
           final seenEp = <String>{};
-          for (final entry in apollo.entries) {
-            if (!entry.key.startsWith('Episode:')) continue;
-            final ep = entry.value;
-            if (ep is! Map<String, dynamic>) continue;
-            final epId = (ep['id'] ?? entry.key.split(':').last).toString();
+          void appendEpisodeRef(String key, dynamic ep) {
+            if (ep is! Map<String, dynamic>) return;
+            final epId = (ep['id'] ?? key.split(':').last).toString();
             final epTitle = (ep['title'] as String? ?? '').trim();
-            if (epTitle.isEmpty || !seenEp.add(epId)) continue;
+            if (epTitle.isEmpty || !seenEp.add(epId)) return;
             nextChapters.add(
               Chapter(
                 id: '$novelId-ch-${nextChapters.length}',
@@ -1140,6 +1200,23 @@ class KakuyomuAdapter extends GenericHtmlSourceAdapter {
                 updatedAt: now,
               ),
             );
+          }
+
+          for (final ref in orderedEpRefs) {
+            appendEpisodeRef(ref, apollo[ref]);
+          }
+          if (nextChapters.isEmpty) {
+            final fallbackEntries = apollo.entries
+                .where((e) => e.key.startsWith('Episode:'))
+                .toList()
+              ..sort((a, b) {
+                final ia = int.tryParse(a.key.split(':').last) ?? 0;
+                final ib = int.tryParse(b.key.split(':').last) ?? 0;
+                return ia.compareTo(ib);
+              });
+            for (final entry in fallbackEntries) {
+              appendEpisodeRef(entry.key, entry.value);
+            }
           }
         }
       } catch (_) {
@@ -1417,35 +1494,17 @@ class DemoSourceAdapter implements NovelSourceAdapter {
 class WebNovelImporter {
   WebNovelImporter({
     List<NovelSourceAdapter>? adapters,
-    SourcePluginRegistry? pluginRegistry,
+    SourceAdapterRegistry? adapterRegistry,
     http.Client? client,
   })  : _customAdapters = adapters,
-        _pluginRegistry = pluginRegistry ?? buildDefaultPluginRegistry(),
+        _adapterRegistry = adapterRegistry ?? buildDefaultAdapterRegistry(),
         _client = client ?? http.Client();
 
   final List<NovelSourceAdapter>? _customAdapters;
-  final SourcePluginRegistry _pluginRegistry;
+  final SourceAdapterRegistry _adapterRegistry;
   final http.Client _client;
 
-  SourcePluginRegistry get pluginRegistry => _pluginRegistry;
-
-  /// Updates enabled/disabled plugin IDs and user-imported JSON plugin manifests.
-  void reloadPlugins({
-    Iterable<String> disabledPluginIds = const [],
-    Iterable<String> customManifestsJson = const [],
-  }) {
-    final fresh = buildDefaultPluginRegistry(
-      disabledPluginIds: disabledPluginIds,
-      customManifestsJson: customManifestsJson,
-    );
-    for (final existing in _pluginRegistry.allPlugins.toList()) {
-      _pluginRegistry.unregister(existing.id);
-    }
-    for (final p in fresh.allPlugins) {
-      _pluginRegistry.register(p);
-    }
-    _pluginRegistry.setDisabledIds(disabledPluginIds);
-  }
+  SourceAdapterRegistry get adapterRegistry => _adapterRegistry;
 
   static final List<String> documentedSites = const [
     'Royal Road',
@@ -1453,13 +1512,14 @@ class WebNovelImporter {
     'Archive of Our Own (AO3) & OTW clones (SquidgeWorld, Ad Astra, CFA, Superlove)',
     'SpaceBattles / Sufficient Velocity / Questionable Questing / AlternateHistory / The Sietch',
     'FanFiction.Net & FictionPress (public HTML; often behind Cloudflare)',
-    'eFiction Archives (30+ viewstory.php sites incl. SIYE, Potions & Snitches, WhoFic, Twilighted, EFP)',
+    'eFiction Archives (33+ viewstory.php sites incl. SIYE, Potions & Snitches, WhoFic, Twilighted, EFP)',
     'FIMFiction, Wattpad, Twisting the Hellmouth, Quotev & 27+ global fanfic archives',
-    'Baka-Tsuki & Wikisource (MediaWiki plugin)',
-    '43+ WordPress / Madara community translation blogs (Divine Dao Library, Chrysanthemum Garden, Creative Novels, Foxaholic, Light Novel Translations, etc.)',
-    '45+ Novel CMS & MTL portals (BOTI Translation, FanMTL, Free Web Novel, Novel Arrow, NovelBuddy, NovelPing, NovGo, WTR-Lab, LibRead, LNMTL, MVLEMPYR, Novel Fire, NovelCool, etc.)',
+    'Baka-Tsuki & Wikisource (MediaWiki adapter)',
+    '66 WordPress / Madara / Blogspot community translation blogs (Divine Dao Library, Chrysanthemum Garden, Creative Novels, Foxaholic, Second Life Translations, Vagabond Storyteller, WoopRead, etc.)',
+    '60 Novel CMS & MTL portals (BOTI Translation, FanMTL, Free Web Novel, Novel Arrow, NovelBuddy, NovelPing, NovGo, WTR-Lab, Ranobes, SonicMTL, WuxiaSpot, LibRead, LNMTL, MVLEMPYR, Novel Fire, NovelCool, etc.)',
+    '19 Chinese (zh) portals (69書吧, 8book, biquge.tw, dmxs, hetushu, ixdzs.hk, jpxs123, lcoptech, wfxs, novelia, qidian*, read.qq*, shu.tw, shuhaoxs, spudnovel, twkan, faloo*, wenku8, zhenhunxiaoshuo — *public free chapters only)',
+    '7 Japanese (ja) portals (Syosetu, Kakuyomu, Hameln/syosetu.org, AlphaPolis, Akatsuki, NovelUp+, Dengeki Bunko*)',
     'Project Gutenberg, Standard Ebooks, Internet Archive, ManyBooks, Global Grey, Public Domain Library, LibriVox, BD eBooks, Cyrisia, Lnori',
-    'Syosetu (小説家になろう) & Kakuyomu (カクヨム)',
   ];
 
   NovelSourceAdapter? _adapterFor(Uri uri) {
@@ -1470,7 +1530,7 @@ class WebNovelImporter {
       }
       return null;
     }
-    return _pluginRegistry.findForUri(uri) ??
+    return _adapterRegistry.findForUri(uri) ??
         const GenericHtmlSourceAdapter();
   }
 

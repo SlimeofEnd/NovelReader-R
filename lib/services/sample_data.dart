@@ -3,7 +3,7 @@ import '../models/novel.dart';
 import '../models/source_item.dart';
 import '../models/stats.dart';
 import 'gamification_service.dart';
-import 'plugins/builtin_plugins.dart';
+import 'adapters/adapter_registry.dart';
 
 /// Test fixtures and default Discover source directory for NovelReader-R.
 /// Fresh installs start with an empty library ("Bring your own books"); the ID

@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/source_item.dart';
 import 'html_utils.dart';
-import 'plugins/builtin_plugins.dart';
+import 'adapters/adapter_registry.dart';
 
 class SearchNovelResult {
   const SearchNovelResult({
@@ -55,9 +55,9 @@ class NovelSearchService {
   static String? buildSourceSearchUrl(SourceDirectoryItem source, String query) {
     final q = Uri.encodeQueryComponent(query.trim());
     if (q.isEmpty) return null;
-    final fromPlugin =
-        buildDefaultPluginRegistry().buildSearchUrlForDomain(source.domain, query);
-    if (fromPlugin != null) return fromPlugin;
+    final fromAdapter =
+        buildDefaultAdapterRegistry().buildSearchUrlForDomain(source.domain, query);
+    if (fromAdapter != null) return fromAdapter;
     final host = source.domain.toLowerCase();
     if (host.contains('royalroad.com')) {
       return 'https://www.royalroad.com/fictions/search?title=$q';

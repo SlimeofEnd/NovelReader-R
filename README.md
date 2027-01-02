@@ -9,7 +9,7 @@ A clean-room, offline-first, cross-platform novel, ebook, and read-aloud reader 
 ## Key Features Implemented
 
 - **Unified Library & Organization:** Editorial `Continue reading` serif/italic header, top utility circles (`Lamp`, `Search`, `Notifications` with update badge), scope switcher + category pills with dot & count, hero `PICKING UP WHERE YOU LEFT OFF` card, `YOUR SHELF` toolbar (`Pick for me`, `Arrange`, `Multi-select`, `Find series`), **`Grid | List | Compact`** switcher, cloth-bound fallback covers (with monogram mini thumbnails), series stacking (`2 VOL`), soft-remove Reading History with restore, and expanded-pill floating dock + circular `+` FAB + circular-cover mini-player.
-- **Discover Sources Directory & Modular Plugin System:** **184 built-in source plugins** organized cleanly by engine and language family under `lib/services/plugins/` (`Core/Fanfic`, `MediaWiki`, `WordPress/Madara/Blogspot`, `Novel CMS/MTL`, `Chinese (zh)`, `Japanese (ja)`, `Public Domain & EPUB`), `Top picks` section with count badge, search across sources, language-grouped sections (`English`, `Japanese 7`, `Chinese 19`), emblem cards, star toggles, `Edit` mode, and a dedicated **`Source Plugins`** manager screen (accessible from `Discover` and `Settings`) with per-plugin enable/disable switches, family filters, and custom **JSON declarative plugin import/removal** (persisted across backups).
+- **Discover Sources Directory & Modular Adapter System:** **184 built-in site adapters** organized cleanly by engine and language family under `lib/services/adapters/` (`Core`, `Fanfiction`, `MediaWiki`, `WordPress/Madara/Blogspot/Fictioneer/WoopRead`, `Novel CMS/MTL`, `Chinese (zh)`, `Japanese (ja)`, `Public Domain & EPUB`), `Top picks` section with count badge, search across sources, language-grouped sections (`English`, `Japanese 7`, `Chinese 19`), emblem cards, star toggles, and `Edit` mode (plugin manager removed).
 - **Offline-First Importers:**
   - Pure-Dart **EPUB** importer (ZIP + `container.xml` + OPF metadata + NCX TOC + XHTML sanitization + automatic Arabic/Hebrew RTL detection).
   - **TXT** importer (heading-based chapter splitter + fallback chunking).
@@ -45,7 +45,7 @@ A clean-room, offline-first, cross-platform novel, ebook, and read-aloud reader 
 ## Documentation & Process Records
 
 - [docs/SPEC.md](docs/SPEC.md) — Clean-room functional specification
-- [docs/FEATURE_PARITY.md](docs/FEATURE_PARITY.md) — 146-item parity matrix with verification status
+- [docs/FEATURE_PARITY.md](docs/FEATURE_PARITY.md) — 147-item parity matrix with verification status
 - [docs/RECREATION_LOG.md](docs/RECREATION_LOG.md) — Chronological log of research, implementation, verification, and visual QA fixes
 - [SKILL.md](SKILL.md) — Repository architecture, clean-room rules, and feature workflow
 
@@ -92,28 +92,28 @@ packaging/
   windows/installer.iss       # Inno Setup 6 Windows installer script
 lib/
   main.dart                   # Entry point & dynamic Material 3 theme wiring
-  models/                     # Novel (multi-category, ReadingStatus.none), annotations, settings (shield & plugin state), stats, backup
+  models/                     # Novel (multi-category, ReadingStatus.none), annotations, settings (shield state; legacy plugin keys ignored), stats, backup
   services/
-    plugins/                  # Modular SourcePlugin framework + 184 built-in site plugins across 7 engine/language files (Core/Fanfic, MediaWiki, WordPress/Madara/Blogspot, Novel CMS/MTL, Chinese, Japanese, Public Domain/EPUB)
-    adapters/                 # Specialized fanfic parsers (OTW/AO3, XenForo, eFiction, FFN, Wattpad, etc.)
+    adapters/                 # Remade modular adapter system: 184 built-in site adapters across 10 files (site_adapter, adapter_registry, core, fanfic, mediawiki, wordpress, novel_cms, chinese, japanese, catalog_media)
     ...                       # Pure-Dart EPUB import/export, TXT, AdTrackerBlocker, search, TTS, sync, storage, translation, recap, backup, gamification
   state/app_controller.dart   # Central ChangeNotifier state orchestration
   theme/app_theme.dart        # 9 paper themes & accent swatches
   ui/
     home_shell.dart           # Customizable floating dock, + FAB, & circular-cover mini-player
-    screens/                  # Library, Discover, Plugins, Browser (w/ Shield), Detail, Reader, Listening, Notebook/Vocab, Stats, Achievements, Sync, Settings
+    screens/                  # Library, Discover, Browser (w/ Shield), Detail, Reader, Listening, Notebook/Vocab, Stats, Achievements, Sync, Settings
     widgets/                  # BookCover, CategoryPickerSheet, ImportSheet, ReaderBackground, ReaderDisplaySheet, ReaderTranslateSheet, WebViewHtmlLoader
 test/
-  services_test.dart          # 51 unit tests covering services, 184 plugins, EN/ZH/JA/Blogspot/AO3/fanfic scraping, AdTrackerBlocker, EPUB export, sync, storage, TTS, rewards, & edge cases
-  widget_test.dart            # Integration test traversing core UI flows
+  services_test.dart          # 50 unit tests covering services, all 184 adapters (add story + open chapter), EN/ZH/JA/Blogspot/Fictioneer/WoopRead/MediaWiki/AO3/TTH/Wattpad/Syosetu/Kakuyomu, GBK guard, AdTrackerBlocker, EPUB export, sync, storage, TTS, rewards, & edge cases
+  widget_test.dart            # Integration test traversing core UI flows (asserts Plugins button removed)
 ```
 
 ---
 
 ## Verification Summary
 
-- **Automated tests:** `52/52` passing (`flutter test` covering EPUB import & EPUB 3 export round-trip, TXT/URL import, 184 modular source plugins across EN/ZH/JA & JSON manifest import/export, excluded-mirror guards incl. `readnovelfull.com`, AO3 `view_adult`/`navigate`/`view_full_work`/`429`, Blogspot/Chinese/Japanese HTML extraction, `AdTrackerBlocker` & per-site shield persistence, multi-category & custom shelf reorder, search APIs, translation/summarization, spoiler-free recap, TTS/voices/sleep timer, sharded storage migration/GC, AES-256-GCM encrypted sync, daily check-in rewards, unlimited batch downloads & cancel, backup safety, 9×9 ranks, 55 badges, `v1.4.0` reader settings/contrast helper, plus end-to-end widget test at `412×915`).
-- **Static analysis:** `flutter analyze --no-fatal-infos` — 0 errors, 0 warnings (38 pre-existing info notices).
-- **Web build:** `flutter build web --release` succeeded (`64.7s`; JS release bundle verified; upstream `flutter_tts 4.2.5` emits 3 WASM dry-run warnings).
-- **Visual QA:** Verified on mobile (`412×880`) in headless Chrome via Flutter Web with zero `RenderFlex` overflows or app console exceptions across Browser golden/hollow Shield toggle + Shields sheet, Library long-press options sheet, 3-column `Arrange shelf` grid with swap, multi-select `Add to category` sheet, Discover directory (`184 SOURCES`, `Japanese 7`, `Chinese 19`, `readnovelfull` excluded) & `Source Plugins` manager (`184 / 184 ENABLED`).
+- **Automated tests:** `51/51` passing (`flutter test` covering all 184 built-in adapters adding a story + opening a chapter, balanced noise stripping, legacy GBK charset error, legacy plugin JSON upgrade, excluded-mirror guards incl. `novelfull`/`allnovelfull`/`allnovel`/`readnovelfull`/`fucknovelpia`, EPUB import & EPUB 3 export round-trip, TXT/URL import, AO3/TTH/Wattpad/Syosetu/Kakuyomu, `AdTrackerBlocker`, multi-category & custom shelf reorder, search APIs, translation/summarization, spoiler-free recap, TTS/voices/sleep timer, sharded storage migration/GC, AES-256-GCM encrypted sync, daily check-in rewards, unlimited batch downloads & cancel, backup safety, 9×9 ranks, 55 badges, `v1.4.0` reader settings/contrast helper, plus end-to-end widget test at `412×915`).
+- **Multi-agent independent QA:** Parallel builders (`Builder A`, `Builder B`) + independent verifier looped **Round 1 (`FAIL`) → Round 2 (`PASS`) → Round 3 polish (`PASS`)**, fixing all 12 real-world live HTTP 200 DOM bugs (`syosetu` Re:Zero, `woopread`, `vagabondstoryteller`, `divinedaolibrary`, `hetushu`, `zhenhunxiaoshuo`, `akatsuki-novels`, `tthfanfic`, `wattpad`, `novgo`, `fanmtl`, `wikisource`, `baka-tsuki`), `45/45` synthetic stress tests, and `14/14` edge tests.
+- **Static analysis:** `flutter analyze --no-fatal-infos` — 0 errors, 0 warnings (37 pre-existing info notices).
+- **Web build:** `flutter build web --release` succeeded (`70.2s`; JS release bundle verified; upstream `flutter_tts 4.2.5` emits 3 WASM dry-run warnings).
+- **Visual QA:** Verified on mobile (`412×880`) in headless Chrome via Flutter Web (`final_step_22.png`) with zero `RenderFlex` overflows or app console exceptions — `Discover` shows `184 SOURCES`, `Japanese (7)`, `Chinese (19)`, and NO `Plugins` button; `Settings → COMMUNITY & EXTENSIONS` shows NO `Source Plugins` row and displays `Capability & Adapter Hub` (`184 site adapters · OPDS, Comics, Audio & sync`).
 - **CI Installers:** Built on GitHub Actions across `ubuntu-latest`, `windows-latest`, and `macos-latest` (Android APKs/AAB, Windows Setup `.exe`/portable `.zip`, Linux `AppImage`/`.deb`/`.tar.gz`, iOS unsigned `.ipa`, Web `.zip`).

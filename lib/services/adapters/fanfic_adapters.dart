@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
@@ -8,8 +9,9 @@ import '../web_novel_importer.dart';
 
 /// Shared helper to check if [host] matches [domain] (exact or subdomain).
 bool _hostMatches(String host, String domain) {
-  final h = host.toLowerCase();
-  final d = domain.toLowerCase();
+  final h = host.toLowerCase().replaceFirst(RegExp(r'^www\.'), '');
+  final d = domain.toLowerCase().replaceFirst(RegExp(r'^www\.'), '');
+  if (h.isEmpty || d.isEmpty) return false;
   return h == d || h.endsWith('.$d');
 }
 
@@ -98,6 +100,13 @@ class OtwArchiveAdapter extends GenericHtmlSourceAdapter {
           'Only publicly accessible pages can be imported.',
         );
       }
+      final unsupportedCharset = HtmlUtils.detectUnsupportedCharset(response);
+      if (unsupportedCharset != null && body.contains('\uFFFD')) {
+        throw ImportException(
+          '${uri.host} uses unsupported legacy character encoding "$unsupportedCharset". '
+          'NovelReader-R cannot decode it accurately without mojibake; try importing a UTF-8/EPUB copy.',
+        );
+      }
       final lower = body.toLowerCase();
       if (lower.contains('only available to registered users of the archive')) {
         throw ImportException(
@@ -123,8 +132,11 @@ class OtwArchiveAdapter extends GenericHtmlSourceAdapter {
         expectedTotal > 1 &&
         result.novel.chapters.length < 2) {
       final workId = workIdMatch.group(1)!;
-      final navUri = Uri.parse(
-        '${target.scheme}://${target.host}/works/$workId/navigate',
+      final navUri = Uri(
+        scheme: target.scheme,
+        host: target.host,
+        port: target.hasPort ? target.port : null,
+        path: '/works/$workId/navigate',
       );
       try {
         final navHtml = await _getOtwHtml(navUri, client);
@@ -228,29 +240,29 @@ class OtwArchiveAdapter extends GenericHtmlSourceAdapter {
   }
 
   static String? _extractUserstuffFromScope(String scope) {
-    // Strip chapter/work author notes so only actual prose remains.
-    final withoutNotes = scope
-        .replaceAll(
-          RegExp(
-            r'''<div[^>]+class=["'][^"']*\bend\s+notes\b[^"']*["'][^>]*>[\s\S]*?</div>''',
-            caseSensitive: false,
-          ),
-          ' ',
-        )
-        .replaceAll(
-          RegExp(
-            r'''<div[^>]+class=["'][^"']*\bnotes\s+module\b[^"']*["'][^>]*>[\s\S]*?</div>''',
-            caseSensitive: false,
-          ),
-          ' ',
-        )
-        .replaceAll(
-          RegExp(
-            r'''<h3[^>]+class=["'][^"']*\blandmark\b[^"']*["'][^>]*>[\s\S]*?</h3>''',
-            caseSensitive: false,
-          ),
-          ' ',
-        );
+    // Strip chapter/work author notes using balanced tag removal so nested
+    // divs inside notes never leak or truncate chapter prose.
+    var withoutNotes = HtmlUtils.removeElementsMatching(
+      scope,
+      RegExp(
+        r'''<div[^>]+class=["'][^"']*\bend\s+notes\b[^"']*["'][^>]*>''',
+        caseSensitive: false,
+      ),
+    );
+    withoutNotes = HtmlUtils.removeElementsMatching(
+      withoutNotes,
+      RegExp(
+        r'''<div[^>]+class=["'][^"']*\bnotes\s+module\b[^"']*["'][^>]*>''',
+        caseSensitive: false,
+      ),
+    );
+    withoutNotes = withoutNotes.replaceAll(
+      RegExp(
+        r'''<h3[^>]+class=["'][^"']*\blandmark\b[^"']*["'][^>]*>[\s\S]*?</h3>''',
+        caseSensitive: false,
+      ),
+      ' ',
+    );
 
     final articleUserstuff = HtmlUtils.extractElementInnerHtml(
           withoutNotes,
@@ -338,7 +350,7 @@ class OtwArchiveAdapter extends GenericHtmlSourceAdapter {
     );
     if (chaptersBlock != null) {
       final chOpenRe = RegExp(
-        r'''<div[^>]+class=["'][^"']*\bchapter\b[^"']*["'][^>]+id=["']chapter-(\d+)["'][^>]*>''',
+        r'''<div[^>]+(?:class=["'][^"']*\bchapter\b[^"']*["'][^>]+id=["']chapter-(\d+)["']|id=["']chapter-(\d+)["'][^>]+class=["'][^"']*\bchapter\b[^"']*["'])[^>]*>''',
         caseSensitive: false,
       );
       final chMatches = chOpenRe.allMatches(chaptersBlock).toList();
@@ -357,7 +369,7 @@ class OtwArchiveAdapter extends GenericHtmlSourceAdapter {
                   .firstMatch(chHeading.group(1) ?? '')
               : null;
           final chTitle = chHeading != null
-              ? HtmlUtils.cleanText(chHeading.group(1) ?? '')
+              ? HtmlUtils.cleanInlineText(chHeading.group(1) ?? '')
               : 'Chapter ${i + 1}';
           final frag = _extractUserstuffFromScope(slice);
           final paras = frag != null ? _stripLandmarkAndNotes(frag) : const <String>[];
@@ -552,14 +564,18 @@ class XenForoAdapter extends GenericHtmlSourceAdapter {
     final chapters = <Chapter>[];
     final seen = <String>{};
     // Match XenForo threadmark list links (both /post-123 and /posts/123 or #post-123).
-    final tmScope = HtmlUtils.extractElementInnerHtml(
-          html,
-          RegExp(
-            r'''<div[^>]+class=["'][^"']*\bstructItemContainer\b[^"']*["'][^>]*>''',
-            caseSensitive: false,
-          ),
-        ) ??
-        html;
+    final tmCandidate = HtmlUtils.extractElementInnerHtml(
+      html,
+      RegExp(
+        r'''<div[^>]+class=["'][^"']*\bstructItemContainer\b[^"']*["'][^>]*>''',
+        caseSensitive: false,
+      ),
+    );
+    final tmScope = (tmCandidate != null &&
+            RegExp(r'(?:/post-\d+|/posts/\d+|#post-\d+)', caseSensitive: false)
+                .hasMatch(tmCandidate))
+        ? tmCandidate
+        : html;
     final linkRe = RegExp(
       r'''<a[^>]+href=["']([^"']*(?:/post-\d+|/posts/\d+|#post-\d+)[^"']*)["'][^>]*>([\s\S]*?)</a>''',
       caseSensitive: false,
@@ -625,7 +641,7 @@ class XenForoAdapter extends GenericHtmlSourceAdapter {
       postScope = HtmlUtils.extractElementInnerHtml(
         html,
         RegExp(
-          '<article[^>]+(?:id=["\']js-post-$postId["\']|data-content=["\']post-$postId["\'])[^>]*>',
+          '<(?:article|li)[^>]+(?:id=["\'](?:js-)?post-$postId["\']|data-content=["\']post-$postId["\'])[^>]*>',
           caseSensitive: false,
         ),
       );
@@ -705,13 +721,16 @@ class EFictionAdapter extends GenericHtmlSourceAdapter {
     final sid = uri.queryParameters['sid'];
     final sourceName = uri.host.replaceFirst(RegExp(r'^www\.'), '');
 
-    final title = HtmlUtils.cleanTitleSuffix(
-      HtmlUtils.extractMeta(html, ['og:title']) ??
+    final rawTitle = HtmlUtils.extractMeta(html, ['og:title']) ??
+        HtmlUtils.cleanText(
           RegExp(r'<div[^>]+id=["\x27]pagetitle["\x27][^>]*>([\s\S]*?)</div>',
                   caseSensitive: false)
               .firstMatch(html)
               ?.group(1) ??
-          uri.host,
+              '',
+        );
+    final title = HtmlUtils.cleanTitleSuffix(
+      rawTitle.isNotEmpty ? rawTitle : uri.host,
       uri.host,
     );
 
@@ -752,10 +771,15 @@ class EFictionAdapter extends GenericHtmlSourceAdapter {
 
     // 2. Fallback: viewstory.php?sid=...&chapter=... links.
     if (chapters.isEmpty) {
+      final navLabelRe = RegExp(
+        r'^(?:<<|>>|<|>|prev|previous|next|printable|print|index|reviews?)$',
+        caseSensitive: false,
+      );
       for (final link in HtmlUtils.extractLinks(html, uri)) {
         final u = Uri.tryParse(link.url);
         if (u == null || !u.queryParameters.containsKey('chapter')) continue;
         if (sid != null && u.queryParameters['sid'] != sid) continue;
+        if (navLabelRe.hasMatch(link.label.trim())) continue;
         if (!seen.add(link.url)) continue;
         chapters.add(
           Chapter(
@@ -775,7 +799,7 @@ class EFictionAdapter extends GenericHtmlSourceAdapter {
     return ImportResult(
       novel: Novel(
         id: novelId,
-        title: HtmlUtils.cleanText(title),
+        title: title,
         author: HtmlUtils.extractMeta(html, ['author']) ?? sourceName,
         synopsis:
             HtmlUtils.extractMeta(html, ['og:description', 'description']) ??
@@ -848,6 +872,7 @@ class FanFictionNetAdapter extends GenericHtmlSourceAdapter {
       uri.host,
     );
     final chapters = <Chapter>[];
+    final seenNums = <String>{};
     if (storyMatch != null) {
       final storyId = storyMatch.group(1)!;
       final selectFrag = HtmlUtils.extractElementInnerHtml(
@@ -864,6 +889,7 @@ class FanFictionNetAdapter extends GenericHtmlSourceAdapter {
           caseSensitive: false,
         ).allMatches(selectFrag)) {
           final numStr = m.group(1)!;
+          if (!seenNums.add(numStr)) continue;
           final chTitle = HtmlUtils.cleanText(m.group(2) ?? '');
           chapters.add(
             Chapter(
@@ -880,12 +906,28 @@ class FanFictionNetAdapter extends GenericHtmlSourceAdapter {
       }
     }
 
+    final profileTop = HtmlUtils.extractElementInnerHtml(
+      html,
+      RegExp(r'''<div[^>]+id=["']profile_top["'][^>]*>''', caseSensitive: false),
+    );
+    final profileAuthorMatch = profileTop != null
+        ? RegExp(
+            r'''<a[^>]+href=["']/u/\d+/[^"']*["'][^>]*>([\s\S]*?)</a>''',
+            caseSensitive: false,
+          ).firstMatch(profileTop)
+        : null;
+    final profileAuthor = profileAuthorMatch != null
+        ? HtmlUtils.cleanText(profileAuthorMatch.group(1) ?? '')
+        : '';
+    final author = HtmlUtils.extractMeta(html, ['author']) ??
+        (profileAuthor.isNotEmpty ? profileAuthor : sourceLabel);
+
     if (chapters.isEmpty) return super.parseNovelHtml(html, uri);
     return ImportResult(
       novel: Novel(
         id: novelId,
         title: title,
-        author: HtmlUtils.extractMeta(html, ['author']) ?? sourceLabel,
+        author: author,
         synopsis:
             HtmlUtils.extractMeta(html, ['og:description', 'description']) ??
                 'Imported from $sourceLabel',
@@ -968,6 +1010,335 @@ class WattpadAdapter extends GenericHtmlSourceAdapter {
   @override
   bool canHandle(Uri uri) => _hostMatches(uri.host, 'wattpad.com');
 
+  static String? _extractBalancedBracketBlock(
+    String source,
+    int openIndex,
+    String openChar,
+    String closeChar,
+  ) {
+    if (openIndex < 0 || openIndex >= source.length) return null;
+    if (source[openIndex] != openChar) return null;
+    var depth = 0;
+    var inString = false;
+    var escaped = false;
+    for (var i = openIndex; i < source.length; i++) {
+      final ch = source[i];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch == r'\') {
+          escaped = true;
+        } else if (ch == '"') {
+          inString = false;
+        }
+        continue;
+      }
+      if (ch == '"') {
+        inString = true;
+      } else if (ch == openChar) {
+        depth++;
+      } else if (ch == closeChar) {
+        depth--;
+        if (depth == 0) {
+          return source.substring(openIndex, i + 1);
+        }
+      }
+    }
+    return null;
+  }
+
+  static List<dynamic>? _findStoryPartsList(dynamic node, String storyId) {
+    if (node is Map) {
+      final parts = node['parts'];
+      final idStr = node['id']?.toString() ?? '';
+      final urlStr = node['url']?.toString() ?? '';
+      if (parts is List &&
+          parts.isNotEmpty &&
+          (idStr == storyId || urlStr.contains('/story/$storyId'))) {
+        return parts;
+      }
+      for (final value in node.values) {
+        final found = _findStoryPartsList(value, storyId);
+        if (found != null) return found;
+      }
+    } else if (node is List) {
+      for (final item in node) {
+        final found = _findStoryPartsList(item, storyId);
+        if (found != null) return found;
+      }
+    }
+    return null;
+  }
+
+  static ({List<({String title, String url})> parts, int skippedPaywalled})
+      _extractPartsFromEmbeddedJson(String html, String storyId, Uri uri) {
+    List<dynamic>? rawParts;
+
+    // 1. Try decoding window.__remixContext JSON object.
+    final remixIdx = html.indexOf('window.__remixContext');
+    if (remixIdx != -1) {
+      final braceIdx = html.indexOf('{', remixIdx);
+      final objStr = _extractBalancedBracketBlock(html, braceIdx, '{', '}');
+      if (objStr != null) {
+        try {
+          rawParts = _findStoryPartsList(jsonDecode(objStr), storyId);
+        } catch (_) {
+          // Fall through to targeted array extraction.
+        }
+      }
+    }
+
+    // 2. Try decoding __NEXT_DATA__ JSON script block.
+    if (rawParts == null) {
+      final nextMatch = RegExp(
+        r'''<script[^>]+id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)</script>''',
+        caseSensitive: false,
+      ).firstMatch(html);
+      if (nextMatch != null) {
+        try {
+          rawParts = _findStoryPartsList(
+            jsonDecode((nextMatch.group(1) ?? '').trim()),
+            storyId,
+          );
+        } catch (_) {
+          // Fall through to targeted array extraction.
+        }
+      }
+    }
+
+    // 3. Targeted fallback: extract balanced `"parts":[...]` near `/story/<id>`.
+    if (rawParts == null) {
+      final storyMarker = html.indexOf('/story/$storyId');
+      if (storyMarker != -1) {
+        final partsKeyIdx = html.indexOf('"parts":[', storyMarker);
+        if (partsKeyIdx != -1 && partsKeyIdx - storyMarker < 25000) {
+          final arrIdx = partsKeyIdx + '"parts":'.length;
+          final arrStr = _extractBalancedBracketBlock(html, arrIdx, '[', ']');
+          if (arrStr != null) {
+            try {
+              final decoded = jsonDecode(arrStr);
+              if (decoded is List) rawParts = decoded;
+            } catch (_) {
+              // Ignore malformed snippet.
+            }
+          }
+        }
+      }
+    }
+
+    if (rawParts == null || rawParts.isEmpty) {
+      return (parts: const [], skippedPaywalled: 0);
+    }
+
+    final parts = <({String title, String url})>[];
+    final seen = <String>{};
+    var skippedPaywalled = 0;
+
+    for (final item in rawParts) {
+      if (item is! Map) continue;
+      if (item['draft'] == true) continue;
+      if (item['paywalled'] == true || item['isBlocked'] == true) {
+        skippedPaywalled++;
+        continue;
+      }
+      final rawUrl = item['url']?.toString() ??
+          (item['id'] != null ? 'https://www.wattpad.com/${item['id']}' : '');
+      final resolved = HtmlUtils.resolveUrl(uri, rawUrl);
+      if (resolved == null || !seen.add(resolved)) continue;
+      final title = HtmlUtils.cleanText(
+        item['title']?.toString() ?? 'Part ${parts.length + 1}',
+      );
+      parts.add((
+        title: title.isEmpty ? 'Part ${parts.length + 1}' : title,
+        url: resolved,
+      ));
+    }
+
+    return (parts: parts, skippedPaywalled: skippedPaywalled);
+  }
+
+  @override
+  ImportResult parseNovelHtml(String html, Uri uri) {
+    final now = DateTime.now();
+    final novelId = 'wattpad-${now.microsecondsSinceEpoch}';
+    final ld = HtmlUtils.extractJsonLd(html);
+    final storyMatch = RegExp(r'^/story/(\d+)').firstMatch(uri.path);
+
+    final h1Match = RegExp(
+      r'<h1\b[^>]*>([\s\S]*?)</h1>',
+      caseSensitive: false,
+    ).firstMatch(html);
+    final rawTitle = (h1Match != null ? HtmlUtils.cleanText(h1Match.group(1) ?? '') : '')
+            .isNotEmpty
+        ? HtmlUtils.cleanText(h1Match!.group(1) ?? '')
+        : (HtmlUtils.extractMeta(html, ['og:title', 'twitter:title']) ??
+            (ld?['name'] is String ? ld!['name'] as String : null) ??
+            (ld?['headline'] is String ? ld!['headline'] as String : null) ??
+            'Wattpad');
+    final title = HtmlUtils.cleanTitleSuffix(rawTitle, uri.host);
+
+    String? author;
+    final ldAuthor = ld?['author'];
+    if (ldAuthor is Map && ldAuthor['name'] is String) {
+      author = HtmlUtils.cleanText(ldAuthor['name'] as String);
+    } else if (ldAuthor is String) {
+      author = HtmlUtils.cleanText(ldAuthor);
+    }
+    if (author == null || author.isEmpty) {
+      final authorMeta = HtmlUtils.extractMeta(html, ['author']);
+      if (authorMeta != null && authorMeta.isNotEmpty) author = authorMeta;
+    }
+    if (author == null || author.isEmpty) {
+      final authorJson = RegExp(r'"author"\s*:\s*"([^"]+)"').firstMatch(html);
+      if (authorJson != null) author = HtmlUtils.cleanText(authorJson.group(1)!);
+    }
+    final resolvedAuthor =
+        (author != null && author.isNotEmpty) ? author : 'Wattpad';
+
+    final synopsis =
+        HtmlUtils.extractMeta(html, ['og:description', 'description']) ??
+            (ld?['description'] is String
+                ? HtmlUtils.cleanText(ld!['description'] as String)
+                : '')
+            .trim();
+
+    final coverUrl = HtmlUtils.resolveUrl(
+      uri,
+      HtmlUtils.extractMeta(html, ['og:image', 'twitter:image']) ??
+          (ld?['image'] is String ? ld!['image'] as String : null) ??
+          (ld?['thumbnailUrl'] is String ? ld!['thumbnailUrl'] as String : null),
+    );
+
+    if (storyMatch != null) {
+      final storyId = storyMatch.group(1)!;
+      final chapters = <Chapter>[];
+      final warnings = <String>[];
+
+      // 1. Static HTML TOC container if present.
+      for (final p in const [
+        r'''<ul[^>]+class=["'][^"']*\btable-of-contents\b[^"']*["'][^>]*>''',
+        r'''<div[^>]+class=["'][^"']*\btable-of-contents\b[^"']*["'][^>]*>''',
+        r'''<div[^>]+class=["'][^"']*\bstory-parts\b[^"']*["'][^>]*>''',
+        r'''<ul[^>]+class=["'][^"']*\bstory-parts\b[^"']*["'][^>]*>''',
+      ]) {
+        final frag = HtmlUtils.extractElementInnerHtml(
+          html,
+          RegExp(p, caseSensitive: false),
+        );
+        if (frag == null || !frag.contains('<a')) continue;
+        final seen = <String>{};
+        for (final l in HtmlUtils.extractLinks(
+          frag,
+          uri,
+          stripChromeFirst: false,
+        )) {
+          if (!RegExp(r'^/\d{6,}(?:-|$)').hasMatch(Uri.tryParse(l.url)?.path ?? '')) {
+            continue;
+          }
+          if (!seen.add(l.url)) continue;
+          chapters.add(
+            Chapter(
+              id: '$novelId-ch-${chapters.length}',
+              index: chapters.length,
+              title: l.label,
+              paragraphs: const [],
+              sourceUrl: l.url,
+              isDownloaded: false,
+              updatedAt: now,
+            ),
+          );
+        }
+        if (chapters.isNotEmpty) break;
+      }
+
+      // 2. Embedded remix/Next.js story JSON parts list (public parts only).
+      if (chapters.isEmpty) {
+        final extracted = _extractPartsFromEmbeddedJson(html, storyId, uri);
+        for (final part in extracted.parts) {
+          chapters.add(
+            Chapter(
+              id: '$novelId-ch-${chapters.length}',
+              index: chapters.length,
+              title: part.title,
+              paragraphs: const [],
+              sourceUrl: part.url,
+              isDownloaded: false,
+              updatedAt: now,
+            ),
+          );
+        }
+        if (extracted.skippedPaywalled > 0) {
+          warnings.add(
+            'Skipped ${extracted.skippedPaywalled} paywalled/locked Wattpad part(s). Only publicly accessible parts are imported.',
+          );
+        }
+      }
+
+      if (chapters.isEmpty) {
+        warnings.add(
+          'Wattpad story index pages load their chapter list dynamically; open a chapter/part URL directly or browse this story in the in-app browser.',
+        );
+      } else if (warnings.isEmpty) {
+        warnings.add('Only publicly accessible chapters are imported.');
+      }
+
+      return ImportResult(
+        novel: Novel(
+          id: novelId,
+          title: title,
+          author: resolvedAuthor,
+          synopsis: synopsis.isEmpty ? 'Imported from Wattpad ($uri)' : synopsis,
+          sourceKind: SourceKind.webNovel,
+          sourceFormat: 'WEB',
+          sourceUrl: uri.toString(),
+          sourceName: 'Wattpad',
+          coverUrl: coverUrl,
+          coverColorValue: 0xFFFF500A,
+          tags: const ['Wattpad', 'Web Novel'],
+          status: ReadingStatus.planToRead,
+          addedAt: now,
+          chapters: chapters,
+        ),
+        warnings: warnings,
+      );
+    }
+
+    // Individual part/chapter URL (`/<partId>-...`).
+    final body = parseChapterHtml(html, uri);
+    if (body.isNotEmpty) {
+      return ImportResult(
+        novel: Novel(
+          id: novelId,
+          title: title,
+          author: resolvedAuthor,
+          synopsis: synopsis.isEmpty ? 'Imported from Wattpad ($uri)' : synopsis,
+          sourceKind: SourceKind.webNovel,
+          sourceFormat: 'WEB',
+          sourceUrl: uri.toString(),
+          sourceName: 'Wattpad',
+          coverUrl: coverUrl,
+          coverColorValue: 0xFFFF500A,
+          tags: const ['Wattpad', 'Web Novel'],
+          status: ReadingStatus.planToRead,
+          addedAt: now,
+          chapters: [
+            Chapter(
+              id: '$novelId-ch-0',
+              index: 0,
+              title: title,
+              paragraphs: body,
+              sourceUrl: uri.toString(),
+              isDownloaded: true,
+              updatedAt: now,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return super.parseNovelHtml(html, uri);
+  }
+
   @override
   List<String> parseChapterHtml(String html, Uri uri) {
     // Prefer <p data-p-id="..."> paragraphs if present.
@@ -1010,6 +1381,190 @@ class TthFanficAdapter extends GenericHtmlSourceAdapter {
 
   @override
   bool canHandle(Uri uri) => _hostMatches(uri.host, 'tthfanfic.org');
+
+  @override
+  ImportResult parseNovelHtml(String html, Uri uri) {
+    final now = DateTime.now();
+    final novelId = 'tth-${now.microsecondsSinceEpoch}';
+    final storyMatch =
+        RegExp(r'/Story-(\d+)', caseSensitive: false).firstMatch(uri.path);
+    final storyId = storyMatch?.group(1);
+
+    // Pick the first <h2> before #storyinnerbody (avoiding trailing "The End?").
+    final bodyIdx = RegExp(
+          r'''id\s*=\s*["']storyinnerbody["']''',
+          caseSensitive: false,
+        ).firstMatch(html)?.start ??
+        -1;
+    final headerScope = bodyIdx > 0 ? html.substring(0, bodyIdx) : html;
+    final h2Match = RegExp(
+      r'<h2\b[^>]*>([\s\S]*?)</h2>',
+      caseSensitive: false,
+    ).firstMatch(headerScope);
+    final titleTagMatch = RegExp(
+      r'<title\b[^>]*>([\s\S]*?)</title>',
+      caseSensitive: false,
+    ).firstMatch(html);
+    String rawTitle = h2Match != null
+        ? HtmlUtils.cleanText(h2Match.group(1) ?? '')
+        : '';
+    if (rawTitle.isEmpty && titleTagMatch != null) {
+      rawTitle = HtmlUtils.cleanText(titleTagMatch.group(1) ?? '')
+          .replaceFirst(
+            RegExp(r'^TtH\s*[•·|\-]\s*Story\s*[•·|\-]\s*', caseSensitive: false),
+            '',
+          )
+          .trim();
+    }
+    if (rawTitle.isEmpty) {
+      rawTitle = HtmlUtils.extractMeta(html, ['og:title']) ?? name;
+    }
+    final title = HtmlUtils.cleanTitleSuffix(rawTitle, uri.host);
+
+    final authLinkMatch = RegExp(
+      r'''<a[^>]+class=["'][^"']*\bauthlnk\b[^"']*["'][^>]*>([\s\S]*?)</a>''',
+      caseSensitive: false,
+    ).firstMatch(html);
+    final description =
+        HtmlUtils.extractMeta(html, ['og:description', 'description']) ?? '';
+    String author = authLinkMatch != null
+        ? HtmlUtils.cleanText(authLinkMatch.group(1) ?? '')
+        : '';
+    if (author.isEmpty && description.isNotEmpty) {
+      final byMatch =
+          RegExp(r'"\s+by\s+([^"]+)$', caseSensitive: false).firstMatch(description);
+      if (byMatch != null) author = byMatch.group(1)!.trim();
+    }
+    if (author.isEmpty) author = name;
+
+    final chapters = <Chapter>[];
+    final seen = <String>{};
+
+    // 1. Multi-chapter dropdown `<select name="chapnav">`.
+    final selectFrag = HtmlUtils.extractElementInnerHtml(
+      html,
+      RegExp(
+        r'''<select[^>]+name=["']chapnav["'][^>]*>''',
+        caseSensitive: false,
+      ),
+    );
+    if (selectFrag != null) {
+      for (final m in RegExp(
+        r'''<option[^>]+value=["']([^"']+)["'][^>]*>([\s\S]*?)</option>''',
+        caseSensitive: false,
+      ).allMatches(selectFrag)) {
+        final rawVal = (m.group(1) ?? '').trim();
+        final chTitle = HtmlUtils.cleanText(m.group(2) ?? '');
+        String? resolved;
+        if (RegExp(r'^\d+$').hasMatch(rawVal) && storyId != null) {
+          resolved = '${uri.scheme}://${uri.host}/Story-$storyId-$rawVal/';
+        } else {
+          resolved = HtmlUtils.resolveUrl(uri, rawVal);
+        }
+        if (resolved == null || !seen.add(resolved)) continue;
+        chapters.add(
+          Chapter(
+            id: '$novelId-ch-${chapters.length}',
+            index: chapters.length,
+            title: chTitle.isEmpty ? 'Chapter ${chapters.length + 1}' : chTitle,
+            paragraphs: const [],
+            sourceUrl: resolved,
+            isDownloaded: false,
+            updatedAt: now,
+          ),
+        );
+      }
+    }
+
+    // 2. Fallback: Story-<storyId>-<n>/ links strictly matching this story ID.
+    if (chapters.length < 2 && storyId != null) {
+      final sameStoryRe = RegExp(
+        '/Story-$storyId-(\\d+)(?:/|\\.)',
+        caseSensitive: false,
+      );
+      for (final link in HtmlUtils.extractLinks(html, uri)) {
+        final linkUri = Uri.tryParse(link.url);
+        if (linkUri == null || !_hostMatches(linkUri.host, 'tthfanfic.org')) {
+          continue;
+        }
+        final lower = link.url.toLowerCase();
+        if (lower.contains('addreview.php') ||
+            lower.contains('recommend.php') ||
+            lower.contains('challenges.php') ||
+            lower.contains('relatedstories')) {
+          continue;
+        }
+        if (!sameStoryRe.hasMatch(linkUri.path)) continue;
+        if (!seen.add(link.url)) continue;
+        chapters.add(
+          Chapter(
+            id: '$novelId-ch-${chapters.length}',
+            index: chapters.length,
+            title: link.label,
+            paragraphs: const [],
+            sourceUrl: link.url,
+            isDownloaded: false,
+            updatedAt: now,
+          ),
+        );
+      }
+    }
+
+    if (chapters.length >= 2) {
+      return ImportResult(
+        novel: Novel(
+          id: novelId,
+          title: title,
+          author: author,
+          synopsis: description.isEmpty ? 'Imported from $name ($uri)' : description,
+          sourceKind: SourceKind.webNovel,
+          sourceFormat: 'WEB',
+          sourceUrl: uri.toString(),
+          sourceName: name,
+          coverColorValue: 0xFF4F4640,
+          tags: const ['Twisting the Hellmouth', 'Fanfiction'],
+          status: ReadingStatus.planToRead,
+          addedAt: now,
+          chapters: chapters,
+        ),
+      );
+    }
+
+    // 3. Single-chapter story: parse #storyinnerbody directly without falling
+    // through to extractGenericToc (which catches review/challenge links).
+    final body = parseChapterHtml(html, uri);
+    if (body.isNotEmpty) {
+      return ImportResult(
+        novel: Novel(
+          id: novelId,
+          title: title,
+          author: author,
+          synopsis: description.isEmpty ? 'Imported from $name ($uri)' : description,
+          sourceKind: SourceKind.webNovel,
+          sourceFormat: 'WEB',
+          sourceUrl: uri.toString(),
+          sourceName: name,
+          coverColorValue: 0xFF4F4640,
+          tags: const ['Twisting the Hellmouth', 'Fanfiction'],
+          status: ReadingStatus.planToRead,
+          addedAt: now,
+          chapters: [
+            Chapter(
+              id: '$novelId-ch-0',
+              index: 0,
+              title: title,
+              paragraphs: body,
+              sourceUrl: uri.toString(),
+              isDownloaded: true,
+              updatedAt: now,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return super.parseNovelHtml(html, uri);
+  }
 
   @override
   List<String> parseChapterHtml(String html, Uri uri) {

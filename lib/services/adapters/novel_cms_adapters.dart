@@ -1,118 +1,197 @@
-import '../source_plugin.dart';
+import 'site_adapter.dart';
 
-/// Modular clean-room plugin definitions for dedicated web-novel CMS portals
-/// and machine-translation libraries shown in the user's screenshots.
+/// Modular clean-room adapter definitions for dedicated web-novel CMS portals
+/// and machine-translation libraries.
 ///
-/// Deliberately excludes known pirate-mirror clones (`novelfull`, `allnovelfull`,
-/// `allnovel`, `readnovelfull`) and explicitly named NSFW/profanity mirror domains.
+/// Deliberately excludes known pirate-mirror clones (`novelfull.com`,
+/// `allnovelfull.net`, `allnovel.org`, `readnovelfull.com`) and explicit
+/// profanity mirror domains (`fucknovelpia.com`).
 /// Sites that sit behind Cloudflare return an honest error or can be opened
 /// inside the in-app WebView browser; anti-bot gates are never bypassed.
-class NovelReaderEnginePlugins {
-  NovelReaderEnginePlugins._();
+class NovelCmsAdapters {
+  NovelCmsAdapters._();
 
-  static const DeclarativeHtmlProfile _novelCmsProfile = DeclarativeHtmlProfile(
+  static const List<String> _cmsExcludeHrefPatterns = [
+    '/search',
+    '/genres',
+    '/genre/',
+    '/tag/',
+    '/author/',
+    '/login',
+    '/register',
+    '?page=',
+    '/comments',
+    '#comments',
+  ];
+
+  static const List<String> _cmsNoiseClasses = [
+    'adsbygoogle',
+    'ad-banner',
+    'ad-slot',
+    'ad-container',
+    'chapter-nav',
+    'btn-group',
+    'unlock-buttons',
+    'comments',
+    'chapter-warning',
+    'mtl-notice',
+    'report-chapter',
+  ];
+
+  static const TemplateHtmlProfile _novelCmsProfile = TemplateHtmlProfile(
     titlePatterns: [
-      r'''<h1[^>]+class=["'][^"']*(?:novel-title|book-title|tit|title)[^"']*["'][^>]*>''',
+      r'''<h1[^>]+class=["'][^"']*\b(?:novel-title|book-title|tit|title)\b[^"']*["'][^>]*>''',
       r'''<h3[^>]+class=["'][^"']*\btitle\b[^"']*["'][^>]*>''',
       r'''<h1[^>]*>''',
     ],
     authorPatterns: [
       r'''<a[^>]+itemprop=["']author["'][^>]*>''',
       r'''<span[^>]+itemprop=["']author["'][^>]*>''',
-      r'''<div[^>]+class=["'][^"']*\bauthor\b[^"']*["'][^>]*>''',
-    ],
-    synopsisPatterns: [
-      r'''<div[^>]+class=["'][^"']*(?:desc-text|summary|synopsis|novel-summary|inner)[^"']*["'][^>]*>''',
-      r'''<div[^>]+itemprop=["']description["'][^>]*>''',
-    ],
-    coverPatterns: [
-      r'''<div[^>]+class=["'][^"']*(?:book|cover|novel-cover|pic)[^"']*["'][^>]*>''',
-      r'''<figure[^>]+class=["'][^"']*\bcover\b[^"']*["'][^>]*>''',
-    ],
-    tocContainerPatterns: [
-      r'''<ul[^>]+class=["'][^"']*(?:chapter-list|list-chapter|chapters-list|eplist)[^"']*["'][^>]*>''',
-      r'''<div[^>]+class=["'][^"']*(?:chapter-list|list-chapter|chapters-list|catalog)[^"']*["'][^>]*>''',
-      r'''<div[^>]+id=["'](?:chapterlist|chapter-list|list-chapter|idData)["'][^>]*>''',
-    ],
-    chapterBodyPatterns: [
-      r'''<div[^>]+id=["'](?:chr-content|chapter-content|chapter-c|chapter-container|content|txt|showtxt|article)["'][^>]*>''',
-      r'''<div[^>]+class=["'][^"']*(?:chr-c|chapter-c|chapter-content|chapter-inner|txt|showtxt|reading-content|chapter-body|story-body)[^"']*["'][^>]*>''',
-      r'''<article\b[^>]*>''',
-    ],
-    stripNoiseClasses: [
-      'adsbygoogle',
-      'ad-banner',
-      'ad-slot',
-      'chapter-nav',
-      'btn-group',
-      'unlock-buttons',
-      'comments',
-    ],
-  );
-
-  static const DeclarativeHtmlProfile _mtlProfile = DeclarativeHtmlProfile(
-    titlePatterns: [
-      r'''<h1[^>]+class=["'][^"']*(?:novel-title|title|book-title)[^"']*["'][^>]*>''',
-      r'''<h1[^>]*>''',
-    ],
-    authorPatterns: [
       r'''<span[^>]+class=["'][^"']*\bauthor\b[^"']*["'][^>]*>''',
       r'''<a[^>]+class=["'][^"']*\bauthor\b[^"']*["'][^>]*>''',
     ],
     synopsisPatterns: [
-      r'''<div[^>]+class=["'][^"']*(?:novel-desc|description|summary|synopsis)[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\b(?:desc-text|summary|synopsis|novel-summary|description|novel-desc|inner)\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+itemprop=["']description["'][^>]*>''',
     ],
     coverPatterns: [
-      r'''<div[^>]+class=["'][^"']*(?:novel-cover|cover|thumb)[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\b(?:book|cover|novel-cover|pic|thumb)\b[^"']*["'][^>]*>''',
+      r'''<figure[^>]+class=["'][^"']*\bcover\b[^"']*["'][^>]*>''',
     ],
     tocContainerPatterns: [
-      r'''<div[^>]+class=["'][^"']*(?:chapter-list|toc-list|chapters)[^"']*["'][^>]*>''',
-      r'''<ul[^>]+class=["'][^"']*(?:chapter-list|chapters)[^"']*["'][^>]*>''',
+      r'''<div[^>]+id=["'](?:list-chapter|chapterlist|chapter-list|idData)["'][^>]*>''',
+      r'''<ul[^>]+id=["'](?:list-chapter|chapterlist|chapter-list|idData)["'][^>]*>''',
+      r'''<ul[^>]+class=["'][^"']*\b(?:list-chapter|chapter-list|chapters-list|eplist|catalog|toc-list|chapters)\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\b(?:list-chapter|chapter-list|chapters-list|eplist|catalog|toc-list|chapters)\b[^"']*["'][^>]*>''',
     ],
+    chapterExcludeHrefPatterns: _cmsExcludeHrefPatterns,
     chapterBodyPatterns: [
-      r'''<div[^>]+class=["'][^"']*(?:chapter-body|chapter-content|chr-c|par|reader-content|content-wrap|entry-content)[^"']*["'][^>]*>''',
-      r'''<div[^>]+id=["'](?:chapter-content|chr-content|content|chapter-body)["'][^>]*>''',
+      r'''<div[^>]+id=["'](?:chr-content|chapter-content|chapter-c|chapter-container|chapter-body|reader-content|text-content|chp_raw|txt|showtxt|article|content)["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\b(?:cha-words|cha-content|chr-content|chr-c|chapter-content|chapter-c|chapter-container|chapter-inner|reading-content|chapter-body|story-body|reader-content|content-wrap|entry-content|text-content|showtxt|txt|par)\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'](?:[^"']*\s)?content(?:\s[^"']*)?["'][^>]*>''',
       r'''<article\b[^>]*>''',
     ],
+    autoDetectReverseToc: true,
+    stripNoiseClasses: _cmsNoiseClasses,
+  );
+
+  static const TemplateHtmlProfile _mtlProfile = TemplateHtmlProfile(
+    titlePatterns: [
+      r'''<h1[^>]+class=["'][^"']*\b(?:novel-title|title|book-title)\b[^"']*["'][^>]*>''',
+      r'''<h1[^>]*>''',
+    ],
+    authorPatterns: [
+      r'''<a[^>]+itemprop=["']author["'][^>]*>''',
+      r'''<span[^>]+itemprop=["']author["'][^>]*>''',
+      r'''<span[^>]+class=["'][^"']*\bauthor\b[^"']*["'][^>]*>''',
+      r'''<a[^>]+class=["'][^"']*\bauthor\b[^"']*["'][^>]*>''',
+    ],
+    synopsisPatterns: [
+      r'''<div[^>]+class=["'][^"']*\b(?:novel-desc|description|summary|synopsis|desc-text|novel-summary)\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+itemprop=["']description["'][^>]*>''',
+    ],
+    coverPatterns: [
+      r'''<div[^>]+class=["'][^"']*\b(?:novel-cover|cover|thumb|book|pic)\b[^"']*["'][^>]*>''',
+      r'''<figure[^>]+class=["'][^"']*\bcover\b[^"']*["'][^>]*>''',
+    ],
+    tocContainerPatterns: [
+      r'''<div[^>]+id=["'](?:list-chapter|chapterlist|chapter-list|idData)["'][^>]*>''',
+      r'''<ul[^>]+id=["'](?:list-chapter|chapterlist|chapter-list|idData)["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\b(?:list-chapter|chapter-list|chapters-list|eplist|catalog|toc-list|chapters)\b[^"']*["'][^>]*>''',
+      r'''<ul[^>]+class=["'][^"']*\b(?:list-chapter|chapter-list|chapters-list|eplist|catalog|toc-list|chapters)\b[^"']*["'][^>]*>''',
+    ],
+    chapterExcludeHrefPatterns: _cmsExcludeHrefPatterns,
+    chapterBodyPatterns: [
+      r'''<div[^>]+id=["'](?:chapter-content|chr-content|chapter-c|chapter-container|chapter-body|reader-content|text-content|chp_raw|txt|showtxt|article|content)["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\b(?:cha-words|cha-content|chapter-body|chapter-content|chr-content|chr-c|chapter-c|chapter-container|par|reader-content|content-wrap|entry-content|chapter-inner|text-content|reading-content|story-body|showtxt|txt)\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'](?:[^"']*\s)?content(?:\s[^"']*)?["'][^>]*>''',
+      r'''<article\b[^>]*>''',
+    ],
+    autoDetectReverseToc: true,
     stripNoiseClasses: [
-      'adsbygoogle',
-      'ad-container',
-      'chapter-warning',
-      'mtl-notice',
+      ..._cmsNoiseClasses,
+      'recommends',
+      'chapternav',
+      'guide-message',
+      'novel-stats',
+      'novel-list',
     ],
   );
 
-  static DeclarativeHtmlPlugin _cms({
+  // Scoped profile adding Ranobes' DLE markup (`#arrticle`, `.text`,
+  // `#dle-content`) without affecting unrelated CMS portals.
+  static const TemplateHtmlProfile _ranobesProfile = TemplateHtmlProfile(
+    titlePatterns: [
+      r'''<h1[^>]+class=["'][^"']*\b(?:novel-title|book-title|tit|title)\b[^"']*["'][^>]*>''',
+      r'''<h3[^>]+class=["'][^"']*\btitle\b[^"']*["'][^>]*>''',
+      r'''<h1[^>]*>''',
+    ],
+    authorPatterns: [
+      r'''<a[^>]+itemprop=["']author["'][^>]*>''',
+      r'''<span[^>]+itemprop=["']author["'][^>]*>''',
+      r'''<span[^>]+class=["'][^"']*\bauthor\b[^"']*["'][^>]*>''',
+      r'''<a[^>]+class=["'][^"']*\bauthor\b[^"']*["'][^>]*>''',
+    ],
+    synopsisPatterns: [
+      r'''<div[^>]+class=["'][^"']*\b(?:desc-text|summary|synopsis|novel-summary|description|novel-desc|inner)\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+itemprop=["']description["'][^>]*>''',
+    ],
+    coverPatterns: [
+      r'''<div[^>]+class=["'][^"']*\b(?:book|cover|novel-cover|pic|thumb)\b[^"']*["'][^>]*>''',
+      r'''<figure[^>]+class=["'][^"']*\bcover\b[^"']*["'][^>]*>''',
+    ],
+    tocContainerPatterns: [
+      r'''<div[^>]+id=["'](?:list-chapter|chapterlist|chapter-list|idData)["'][^>]*>''',
+      r'''<ul[^>]+id=["'](?:list-chapter|chapterlist|chapter-list|idData)["'][^>]*>''',
+      r'''<ul[^>]+class=["'][^"']*\b(?:list-chapter|chapter-list|chapters-list|eplist|catalog|toc-list|chapters)\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\b(?:list-chapter|chapter-list|chapters-list|eplist|catalog|toc-list|chapters)\b[^"']*["'][^>]*>''',
+    ],
+    chapterExcludeHrefPatterns: _cmsExcludeHrefPatterns,
+    chapterBodyPatterns: [
+      r'''<div[^>]+id=["']arrticle["'][^>]*>''',
+      r'''<div[^>]+id=["'](?:chr-content|chapter-content|chapter-c|chapter-container|chapter-body|reader-content|text-content|chp_raw|txt|showtxt|article|content)["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\b(?:cha-words|cha-content|chr-content|chr-c|chapter-content|chapter-c|chapter-container|chapter-inner|reading-content|chapter-body|story-body|reader-content|content-wrap|entry-content|text-content|showtxt|txt|par)\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'](?:[^"']*\s)?(?:content|text)(?:\s[^"']*)?["'][^>]*>''',
+      r'''<div[^>]+id=["']dle-content["'][^>]*>''',
+      r'''<article\b[^>]*>''',
+    ],
+    autoDetectReverseToc: true,
+    stripNoiseClasses: _cmsNoiseClasses,
+  );
+
+  static TemplateSourceAdapter _cms({
     required String id,
     required String name,
     required String domain,
+    List<String> extraDomains = const [],
     int color = 0xFF334E68,
     String? letter,
     bool mtl = false,
     bool favorite = false,
     String? note,
+    TemplateHtmlProfile? profile,
   }) =>
-      DeclarativeHtmlPlugin(
-        metadata: SourcePluginMetadata(
+      TemplateSourceAdapter(
+        metadata: SourceSiteMetadata(
           id: id,
           name: name,
-          domains: [domain],
+          domains: [domain, ...extraDomains],
           baseUrl: 'https://$domain',
-          family: SourcePluginFamily.novelCms,
+          family: AdapterEngineFamily.novelCms,
           badgeColorValue: color,
           iconLetter: letter,
           isFavoriteDefault: favorite,
           description: mtl
-              ? 'Machine-translated web novel portal plugin.'
-              : 'Web novel CMS portal plugin.',
+              ? 'Machine-translated web novel portal adapter.'
+              : 'Web novel CMS portal adapter.',
           searchUrlTemplate: 'https://$domain/search?keyword={query}',
           statusNote: note,
         ),
-        profile: mtl ? _mtlProfile : _novelCmsProfile,
+        profile: profile ?? (mtl ? _mtlProfile : _novelCmsProfile),
       );
 
-  static final List<SourcePlugin> all = [
-    // Top picks from reference screenshot 1
+  static final List<SourceSiteAdapter> all = [
+    // Top picks
     _cms(id: 'botitranslation', name: 'BOTI Translation', domain: 'botitranslation.com', color: 0xFF432344, favorite: true),
     _cms(id: 'fanmtl', name: 'FanMTL', domain: 'fanmtl.com', color: 0xFF28536B, mtl: true, favorite: true),
     _cms(id: 'freewebnovel', name: 'Free Web Novel', domain: 'freewebnovel.com', color: 0xFFD48824, favorite: true),
@@ -121,6 +200,7 @@ class NovelReaderEnginePlugins {
       id: 'novelbuddy',
       name: 'NovelBuddy',
       domain: 'novelbuddy.io',
+      extraDomains: ['novelbuddy.me'],
       color: 0xFF6B3FA0,
       favorite: true,
       note: 'May require in-app WebView if JS-rendered.',
@@ -137,7 +217,7 @@ class NovelReaderEnginePlugins {
       note: 'Uses client-side rendering; open in browser if needed.',
     ),
 
-    // Directory portals from screenshots 2–10
+    // Directory portals
     _cms(id: 'akknovel', name: 'AkkNovel', domain: 'akknovel.com', color: 0xFF5A4632),
     _cms(id: 'allnovelupdates', name: 'All Novel Updates', domain: 'allnovelupdates.com', color: 0xFF1F5E5B),
     _cms(id: 'asianovel', name: 'AsianNovel', domain: 'asianovel.net', color: 0xFFB83B5E),
@@ -195,6 +275,7 @@ class NovelReaderEnginePlugins {
       domain: 'ranobes.net',
       color: 0xFF2B4E73,
       note: 'Often Cloudflare-gated; browse in-app if direct fetch is blocked.',
+      profile: _ranobesProfile,
     ),
     _cms(
       id: 'ranobes-top',
@@ -202,6 +283,7 @@ class NovelReaderEnginePlugins {
       domain: 'ranobes.top',
       color: 0xFF1F3D5C,
       note: 'Mirror domain for Ranobes; browse in-app if Cloudflare-gated.',
+      profile: _ranobesProfile,
     ),
     _cms(id: 'readnovel-eu', name: 'ReadNovel EU', domain: 'readnovel.eu', color: 0xFF3E4C59),
     _cms(id: 'readonlinefreebook', name: 'ReadOnlineFreeBook', domain: 'readonlinefreebook.com', color: 0xFF5D4632),

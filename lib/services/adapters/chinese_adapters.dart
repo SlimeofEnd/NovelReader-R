@@ -1,43 +1,56 @@
-import '../source_plugin.dart';
+import 'site_adapter.dart';
 
-/// Modular clean-room plugin definitions for Chinese (`zh`) web-novel portals
-/// shown in the user's reference screenshots.
+/// Modular clean-room adapter definitions for Chinese (`zh`) web-novel portals.
 ///
 /// Commercial platforms (`qidian.com`, `read.qq.com`, `wap.faloo.com`) are
 /// strictly marked for publicly accessible free chapters only; paid or VIP
 /// chapters and anti-bot challenges are never bypassed.
-class ChineseNovelPlugins {
-  ChineseNovelPlugins._();
+class ChineseAdapters {
+  ChineseAdapters._();
 
-  static const DeclarativeHtmlProfile _zhNovelProfile = DeclarativeHtmlProfile(
+  static const TemplateHtmlProfile _zhNovelProfile = TemplateHtmlProfile(
     titlePatterns: [
-      r'''<h1[^>]+class=["'][^"']*(?:book-name|booktitle|novel-title|title)[^"']*["'][^>]*>''',
+      r'''<h1[^>]+class=["'][^"']*\b(?:book-name|booktitle|novel-title|title)\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bbookname\b[^"']*["'][^>]*>''',
       r'''<h1[^>]*>''',
+      r'''<h2[^>]*>''',
     ],
     authorPatterns: [
-      r'''<span[^>]+class=["'][^"']*(?:author|writer|book-author)[^"']*["'][^>]*>''',
-      r'''<a[^>]+class=["'][^"']*(?:author|writer|book-author)[^"']*["'][^>]*>''',
-      r'''<p[^>]+class=["'][^"']*(?:author|writer)[^"']*["'][^>]*>''',
+      r'''<span[^>]+class=["'][^"']*\b(?:author|writer|book-author)\b[^"']*["'][^>]*>''',
+      r'''<a[^>]+class=["'][^"']*\b(?:author|writer|book-author)\b[^"']*["'][^>]*>''',
+      r'''<p[^>]+class=["'][^"']*\b(?:author|writer)\b[^"']*["'][^>]*>''',
     ],
     synopsisPatterns: [
       r'''<div[^>]+id=["'](?:intro|synopsis|bookintro)["'][^>]*>''',
-      r'''<div[^>]+class=["'][^"']*(?:intro|book-intro|jianjie|synopsis|summary|description)[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\b(?:intro|book-intro|jianjie|synopsis|summary|description)\b[^"']*["'][^>]*>''',
     ],
     coverPatterns: [
       r'''<div[^>]+id=["'](?:fmimg|bookimg)["'][^>]*>''',
-      r'''<div[^>]+class=["'][^"']*(?:book-img|imgbox|cover|pic|novel-cover)[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\b(?:book-img|imgbox|cover|pic|novel-cover)\b[^"']*["'][^>]*>''',
     ],
     tocContainerPatterns: [
+      r'''<dl[^>]+id=["']dir["'][^>]*>''',
       r'''<div[^>]+id=["'](?:list|chapterlist|catalog|dir)["'][^>]*>''',
-      r'''<ul[^>]+class=["'][^"']*(?:chapter-list|chapters|list-chapter|catalog|dir|mulu)[^"']*["'][^>]*>''',
-      r'''<div[^>]+class=["'][^"']*(?:chapter-list|chapters|list-chapter|catalog|dir|mulu|book_list|listmain)[^"']*["'][^>]*>''',
+      r'''<ul[^>]+class=["'][^"']*\b(?:chapter-list|chapters|list-chapter|catalog|dir|mulu)\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\b(?:chapter-list|chapters|list-chapter|catalog|dir|mulu|book_list|listmain)\b[^"']*["'][^>]*>''',
       r'''<dl\b[^>]*>''',
+    ],
+    chapterExcludeHrefPatterns: [
+      '/login',
+      '/register',
+      '#comments',
+      'javascript:',
     ],
     chapterBodyPatterns: [
       r'''<div[^>]+id=["'](?:chaptercontent|content|BookText|htmlContent|article|txt|chapterText)["'][^>]*>''',
-      r'''<div[^>]+class=["'][^"']*(?:txtnav|read-content|chapter-content|chaptercontent|content-body|bookcontent|article-content|showtxt|txt)[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\b(?:txtnav|read-content|chapter-content|chaptercontent|content-body|bookcontent|article-content|showtxt|txt|j_readContent|content-text)\b[^"']*["'][^>]*>''',
       r'''<article\b[^>]*>''',
+    ],
+    autoDetectReverseToc: true,
+    stripNoiseIds: [
+      'ad',
+      'content_tip',
+      'tips',
     ],
     stripNoiseClasses: [
       'adsbygoogle',
@@ -50,10 +63,77 @@ class ChineseNovelPlugins {
       'content_tip',
       'chapter-nav',
       'ad-slot',
+      'tuijian',
+      'posterror',
     ],
   );
 
-  static DeclarativeHtmlPlugin _zh({
+  // Scoped profile for zhenhunxiaoshuo.com where chapter links live under
+  // `.excerpts > article.excerpt > a`.
+  static const TemplateHtmlProfile _zhenhunProfile = TemplateHtmlProfile(
+    titlePatterns: [
+      r'''<h1[^>]+class=["'][^"']*\b(?:focusbox-title|book-name|booktitle|novel-title|title)\b[^"']*["'][^>]*>''',
+      r'''<h1[^>]*>''',
+      r'''<h2[^>]*>''',
+    ],
+    authorPatterns: [
+      r'''<span[^>]+class=["'][^"']*\b(?:author|writer|book-author)\b[^"']*["'][^>]*>''',
+      r'''<a[^>]+class=["'][^"']*\b(?:author|writer|book-author)\b[^"']*["'][^>]*>''',
+      r'''<p[^>]+class=["'][^"']*\b(?:author|writer)\b[^"']*["'][^>]*>''',
+    ],
+    synopsisPatterns: [
+      r'''<div[^>]+id=["'](?:intro|synopsis|bookintro)["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\b(?:intro|book-intro|jianjie|synopsis|summary|description)\b[^"']*["'][^>]*>''',
+    ],
+    coverPatterns: [
+      r'''<div[^>]+id=["'](?:fmimg|bookimg)["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\b(?:book-img|imgbox|cover|pic|novel-cover)\b[^"']*["'][^>]*>''',
+    ],
+    tocContainerPatterns: [
+      r'''<div[^>]+class=["'](?:[^"']*\s)?excerpts(?:\s[^"']*)?["'][^>]*>''',
+      r'''<dl[^>]+id=["']dir["'][^>]*>''',
+      r'''<div[^>]+id=["'](?:list|chapterlist|catalog|dir)["'][^>]*>''',
+      r'''<dl\b[^>]*>''',
+    ],
+    chapterExcludeHrefPatterns: [
+      '/chunai',
+      '/chaxun',
+      '/yanqing',
+      '/baihexiaoshuo',
+      '/author',
+      '/login',
+      '/register',
+      '#comments',
+      'javascript:',
+    ],
+    chapterBodyPatterns: [
+      r'''<div[^>]+id=["'](?:chaptercontent|content|BookText|htmlContent|article|txt|chapterText)["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\b(?:txtnav|read-content|chapter-content|chaptercontent|content-body|bookcontent|article-content|showtxt|txt|j_readContent|content-text)\b[^"']*["'][^>]*>''',
+      r'''<article\b[^>]*>''',
+    ],
+    autoDetectReverseToc: true,
+    stripNoiseIds: [
+      'ad',
+      'content_tip',
+      'tips',
+    ],
+    stripNoiseClasses: [
+      'adsbygoogle',
+      'txtinfo',
+      'bottem',
+      'bottem1',
+      'bottem2',
+      'page_chapter',
+      'readinline',
+      'content_tip',
+      'chapter-nav',
+      'ad-slot',
+      'tuijian',
+      'posterror',
+    ],
+  );
+
+  static TemplateSourceAdapter _zh({
     required String id,
     required String name,
     required String domain,
@@ -63,25 +143,26 @@ class ChineseNovelPlugins {
     String? searchUrlTemplate,
     String? description,
     String? note,
+    TemplateHtmlProfile? profile,
   }) =>
-      DeclarativeHtmlPlugin(
-        metadata: SourcePluginMetadata(
+      TemplateSourceAdapter(
+        metadata: SourceSiteMetadata(
           id: id,
           name: name,
           domains: [domain],
           baseUrl: baseUrl ?? 'https://$domain',
           language: 'zh',
-          family: SourcePluginFamily.novelCms,
+          family: AdapterEngineFamily.novelCms,
           badgeColorValue: color,
           iconLetter: letter,
-          description: description ?? 'Chinese web novel portal plugin.',
+          description: description ?? 'Chinese web novel portal adapter.',
           searchUrlTemplate: searchUrlTemplate,
           statusNote: note,
         ),
-        profile: _zhNovelProfile,
+        profile: profile ?? _zhNovelProfile,
       );
 
-  static final List<SourcePlugin> all = [
+  static final List<SourceSiteAdapter> all = [
     _zh(
       id: '69shuba',
       name: '69書吧',
@@ -158,7 +239,7 @@ class ChineseNovelPlugins {
       domain: 'n.novelia.cc',
       color: 0xFF3B4D61,
       letter: 'N',
-      description: 'Light novel translation web app plugin.',
+      description: 'Light novel translation web app adapter.',
       note: 'Client-rendered SPA; open in the in-app browser if direct fetch is empty.',
     ),
     _zh(
@@ -225,7 +306,7 @@ class ChineseNovelPlugins {
       domain: 'wenku8.net',
       color: 0xFF345E99,
       letter: '文',
-      description: 'Chinese light novel archive plugin.',
+      description: 'Chinese light novel archive adapter.',
       note: 'Often serves GBK encoding or Cloudflare checks; open in the in-app browser if text appears garbled or gated.',
     ),
     _zh(
@@ -235,6 +316,7 @@ class ChineseNovelPlugins {
       color: 0xFF4C2A69,
       letter: '镇',
       searchUrlTemplate: 'https://www.zhenhunxiaoshuo.com/?s={query}',
+      profile: _zhenhunProfile,
     ),
   ];
 }

@@ -1,37 +1,61 @@
-import '../source_plugin.dart';
+import 'site_adapter.dart';
 
-/// Modular WordPress / Madara / LightNovel-WP translation blog plugins covering
-/// the community translator sites shown in the user's reference screenshots.
+/// Modular WordPress / Madara / LightNovel-WP / Blogspot translation adapters.
 ///
-/// Each site lives as a self-contained declarative descriptor sharing clean-room
-/// selector profiles so updates to one WordPress theme never break another.
-class WordPressNovelPlugins {
-  WordPressNovelPlugins._();
+/// Each site lives as a self-contained declarative descriptor sharing
+/// clean-room selector profiles so updates to one theme never break another.
+class WordPressAdapters {
+  WordPressAdapters._();
 
-  static const DeclarativeHtmlProfile _madaraProfile = DeclarativeHtmlProfile(
+  static const TemplateHtmlProfile _madaraProfile = TemplateHtmlProfile(
     titlePatterns: [
-      r'''<div[^>]+class=["'][^"']*\bpost-title\b[^"']*["'][^>]*>''',
       r'''<h1[^>]+class=["'][^"']*\bentry-title\b[^"']*["'][^>]*>''',
+      r'''<h1[^>]+class=["'][^"']*\bpost-title\b[^"']*["'][^>]*>''',
       r'''<h1[^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bpost-title\b[^"']*["'][^>]*>''',
     ],
     authorPatterns: [
       r'''<div[^>]+class=["'][^"']*\bauthor-content\b[^"']*["'][^>]*>''',
       r'''<span[^>]+class=["'][^"']*\bauthor\b[^"']*["'][^>]*>''',
+      r'''<a[^>]+rel=["']author["'][^>]*>''',
     ],
     synopsisPatterns: [
       r'''<div[^>]+class=["'][^"']*\bsummary__content\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bdescription-summary\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bentry-content_wrap\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bsynopsis\b[^"']*["'][^>]*>''',
     ],
     coverPatterns: [
       r'''<div[^>]+class=["'][^"']*\bsummary_image\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bthumb\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bpost-thumbnail\b[^"']*["'][^>]*>''',
     ],
     tocContainerPatterns: [
       r'''<ul[^>]+class=["'][^"']*\bmain\b[^"']*\bversion-chap\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\blisting-chapters_wrap\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\beplister\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bchapter-list\b[^"']*["'][^>]*>''',
+      r'''<ul[^>]+class=["'][^"']*\bchapter-list\b[^"']*["'][^>]*>''',
+    ],
+    chapterExcludeHrefPatterns: [
+      '#respond',
+      '?replytocom=',
+      '#comment',
+      '/comments',
+      'wp-login.php',
+      '/wp-admin',
+      '/login',
+      '/register',
+      '?share=',
+      '&share=',
+      '/share',
+      'mailto:',
+      'javascript:',
+      '/tag/',
+      '/genre/',
+      '/genres/',
+      '/author/',
+      '/?s=',
     ],
     chapterBodyPatterns: [
       r'''<div[^>]+class=["'][^"']*\breading-content\b[^"']*["'][^>]*>''',
@@ -41,17 +65,25 @@ class WordPressNovelPlugins {
       r'''<div[^>]+class=["'][^"']*\bpost-content\b[^"']*["'][^>]*>''',
     ],
     reverseToc: true,
+    autoDetectReverseToc: true,
     stripNoiseClasses: [
       'sharedaddy',
       'code-block',
       'ad-slot',
+      'adsbygoogle',
+      'ad-banner',
+      'ad-container',
       'wp-post-navigation',
       'c-blog-post__footer',
       'comments-area',
+      'c-ads',
+      'ai-rotate',
+      'jp-relatedposts',
+      'chapter-warning',
     ],
   );
 
-  static const DeclarativeHtmlProfile _wpBlogProfile = DeclarativeHtmlProfile(
+  static const TemplateHtmlProfile _wpBlogProfile = TemplateHtmlProfile(
     titlePatterns: [
       r'''<h1[^>]+class=["'][^"']*\bentry-title\b[^"']*["'][^>]*>''',
       r'''<h1[^>]+class=["'][^"']*\bpost-title\b[^"']*["'][^>]*>''',
@@ -72,10 +104,28 @@ class WordPressNovelPlugins {
       r'''<figure[^>]+class=["'][^"']*\bwp-block-image\b[^"']*["'][^>]*>''',
     ],
     tocContainerPatterns: [
-      r'''<div[^>]+class=["'][^"']*\bchapter-list\b[^"']*["'][^>]*>''',
-      r'''<div[^>]+class=["'][^"']*\bentry-content\b[^"']*["'][^>]*>''',
-      r'''<div[^>]+class=["'][^"']*\bpost-body\b[^"']*["'][^>]*>''',
-      r'''<article\b[^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\b(?:chapter-list|chapters-list|toc|index-list)\b[^"']*["'][^>]*>''',
+      r'''<ul[^>]+class=["'][^"']*\b(?:chapter-list|chapters-list|toc|index-list)\b[^"']*["'][^>]*>''',
+      r'''<ol[^>]+class=["'][^"']*\b(?:chapter-group__list|chapter-list|chapters-list|index-list)\b[^"']*["'][^>]*>''',
+    ],
+    chapterExcludeHrefPatterns: [
+      '#respond',
+      '?replytocom=',
+      '#comment',
+      '/comments',
+      'wp-login.php',
+      '/wp-admin',
+      '/login',
+      '/register',
+      '?share=',
+      '&share=',
+      '/share',
+      'mailto:',
+      'javascript:',
+      '/tag/',
+      '/category/',
+      '/author/',
+      '/?s=',
     ],
     chapterBodyPatterns: [
       r'''<div[^>]+class=["'][^"']*\bchapter-content\b[^"']*["'][^>]*>''',
@@ -85,6 +135,7 @@ class WordPressNovelPlugins {
       r'''<div[^>]+class=["'][^"']*\btext-content\b[^"']*["'][^>]*>''',
       r'''<article\b[^>]*>''',
     ],
+    autoDetectReverseToc: true,
     stripNoiseClasses: [
       'sharedaddy',
       'jp-relatedposts',
@@ -93,10 +144,169 @@ class WordPressNovelPlugins {
       'comments-area',
       'post-navigation',
       'nav-links',
+      'post-share-buttons',
+      'blog-pager',
+      'ad-slot',
+      'adsbygoogle',
+      'ad-banner',
+      'ad-container',
+      'c-ads',
+      'ai-rotate',
+      'chapter-warning',
     ],
   );
 
-  static DeclarativeHtmlPlugin _wp({
+  // Scoped Fictioneer WP theme profile used by Divine Dao Library.
+  static const TemplateHtmlProfile _fictioneerProfile = TemplateHtmlProfile(
+    titlePatterns: [
+      r'''<h1[^>]+class=["'][^"']*\bstory__identity-title\b[^"']*["'][^>]*>''',
+      r'''<h1[^>]+class=["'][^"']*\bchapter__title\b[^"']*["'][^>]*>''',
+      r'''<h1[^>]+class=["'][^"']*\bentry-title\b[^"']*["'][^>]*>''',
+      r'''<h1[^>]*>''',
+    ],
+    authorPatterns: [
+      r'''<a[^>]+class=["'][^"']*\bauthor\b[^"']*["'][^>]*>''',
+      r'''<span[^>]+class=["'][^"']*\bauthor\b[^"']*["'][^>]*>''',
+      r'''<a[^>]+rel=["']author["'][^>]*>''',
+    ],
+    synopsisPatterns: [
+      r'''<section[^>]+class=["'][^"']*\bstory__summary\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bsynopsis\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bentry-content\b[^"']*["'][^>]*>''',
+    ],
+    coverPatterns: [
+      r'''<figure[^>]+class=["'][^"']*\bstory__thumbnail\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bpost-thumbnail\b[^"']*["'][^>]*>''',
+    ],
+    tocContainerPatterns: [
+      r'''<section[^>]+class=["'][^"']*\bstory__chapters\b[^"']*["'][^>]*>''',
+      r'''<ol[^>]+class=["'](?:[^"']*\s)?chapter-group__list(?:\s[^"']*)?["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\b(?:chapter-list|chapters-list|toc|index-list)\b[^"']*["'][^>]*>''',
+    ],
+    chapterExcludeHrefPatterns: [
+      '/wp-content/uploads/',
+      '.jpg',
+      '.jpeg',
+      '.png',
+      '.webp',
+      'patreon',
+      '#respond',
+      '?replytocom=',
+      '#comment',
+      '/comments',
+      'wp-login.php',
+      '/wp-admin',
+      '/login',
+      '/register',
+      '?share=',
+      '&share=',
+      '/share',
+      'mailto:',
+      'javascript:',
+      '/tag/',
+      '/category/',
+      '/genre/',
+      '/genres/',
+      '/author/',
+      '/?s=',
+    ],
+    chapterBodyPatterns: [
+      r'''<div[^>]+class=["'][^"']*\bchapter-formatting\b[^"']*["'][^>]*>''',
+      r'''<section[^>]+id=["']chapter-content["'][^>]*>''',
+      r'''<section[^>]+class=["'][^"']*\bchapter__content\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\b(?:chapter-content|entry-content|post-content)\b[^"']*["'][^>]*>''',
+    ],
+    autoDetectReverseToc: true,
+    stripNoiseClasses: [
+      'chapter__actions',
+      'chapter__header',
+      'chapter__support-links',
+      'chapter__footer',
+      'chapter-end',
+      'chapter-group__list-item-subrow',
+      'sharedaddy',
+      'jp-relatedposts',
+      'code-block',
+      'wpa',
+      'comments-area',
+      'post-navigation',
+      'nav-links',
+      'post-share-buttons',
+      'blog-pager',
+      'ad-slot',
+      'adsbygoogle',
+      'ad-banner',
+      'ad-container',
+      'c-ads',
+      'ai-rotate',
+      'chapter-warning',
+    ],
+  );
+
+  // Scoped Next.js / Tailwind profile for WoopRead (migrated off Madara).
+  static const TemplateHtmlProfile _woopreadProfile = TemplateHtmlProfile(
+    titlePatterns: [
+      r'''<h1[^>]+class=["'][^"']*\bentry-title\b[^"']*["'][^>]*>''',
+      r'''<h1[^>]*>''',
+    ],
+    authorPatterns: [
+      r'''<span[^>]+itemprop=["']author["'][^>]*>''',
+      r'''<a[^>]+rel=["']author["'][^>]*>''',
+      r'''<span[^>]+class=["'][^"']*\bauthor\b[^"']*["'][^>]*>''',
+    ],
+    synopsisPatterns: [
+      r'''<div[^>]+class=["'][^"']*\b(?:synopsis|description-summary|summary__content)\b[^"']*["'][^>]*>''',
+    ],
+    coverPatterns: [
+      r'''<div[^>]+class=["'][^"']*\b(?:summary_image|cover|post-thumbnail)\b[^"']*["'][^>]*>''',
+    ],
+    tocContainerPatterns: [
+      r'''<div[^>]+class=["'][^"']*\bgrid-cols-1\b[^"']*\bmd:grid-cols-2\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bchapter-list\b[^"']*["'][^>]*>''',
+    ],
+    chapterLinkHrefPattern: r'/series/[^/]+/[^/]+',
+    chapterExcludeHrefPatterns: [
+      'patreon',
+      'novelupdates',
+      '/browse',
+      '#respond',
+      '?replytocom=',
+      '#comment',
+      '/comments',
+      '/login',
+      '/register',
+      'mailto:',
+      'javascript:',
+      '/tag/',
+      '/genre/',
+      '/genres/',
+      '/author/',
+    ],
+    chapterBodyPatterns: [
+      r'''<div[^>]+class=["'][^"']*\b(?:reading-content|chapter-content|prose|entry-content|post-content)\b[^"']*["'][^>]*>''',
+      r'''<article\b[^>]*>''',
+      r'''<main\b[^>]*>''',
+    ],
+    reverseToc: true,
+    autoDetectReverseToc: true,
+    stripNoiseClasses: [
+      'reader-skeleton-bar',
+      'sr-only',
+      'sharedaddy',
+      'code-block',
+      'ad-slot',
+      'adsbygoogle',
+      'ad-banner',
+      'ad-container',
+      'c-ads',
+      'ai-rotate',
+      'jp-relatedposts',
+      'comments-area',
+      'chapter-warning',
+    ],
+  );
+
+  static TemplateSourceAdapter _wp({
     required String id,
     required String name,
     required String domain,
@@ -106,37 +316,50 @@ class WordPressNovelPlugins {
     String? baseUrl,
     String? searchUrlTemplate,
     String? note,
+    TemplateHtmlProfile? profile,
   }) =>
-      DeclarativeHtmlPlugin(
-        metadata: SourcePluginMetadata(
+      TemplateSourceAdapter(
+        metadata: SourceSiteMetadata(
           id: id,
           name: name,
           domains: [domain],
           baseUrl: baseUrl ?? 'https://$domain',
-          family: SourcePluginFamily.wordpress,
+          family: AdapterEngineFamily.wordpress,
           badgeColorValue: color,
           iconLetter: letter,
           description: madara
-              ? 'Madara / LightNovel-WP translation portal plugin.'
-              : 'WordPress / blog translation plugin.',
+              ? 'Madara / LightNovel-WP translation portal adapter.'
+              : 'WordPress / blog translation adapter.',
           searchUrlTemplate: searchUrlTemplate ?? 'https://$domain/?s={query}',
           statusNote: note,
         ),
-        profile: madara ? _madaraProfile : _wpBlogProfile,
+        profile: profile ?? (madara ? _madaraProfile : _wpBlogProfile),
       );
 
-  static final List<SourcePlugin> all = [
+  static final List<SourceSiteAdapter> all = [
     _wp(id: 'bcnovels', name: 'BC Novels', domain: 'bcnovels.com', color: 0xFFB85D79, madara: true),
     _wp(id: 'brightnovels', name: 'Bright Novels', domain: 'brightnovels.com', color: 0xFF5D4D3B),
     _wp(id: 'capriciousonline', name: 'Capricious Online', domain: 'capriciousonline.wordpress.com', color: 0xFF4B443B),
     _wp(id: 'celtytranslates', name: 'Celty Translates', domain: 'celtytranslates.wordpress.com', color: 0xFF514338),
     _wp(id: 'cherrymist', name: 'Cherry Mist', domain: 'cherrymist.cafe', color: 0xFFB54D61, madara: true),
-    _wp(id: 'chrysanthemumgarden', name: 'Chrysanthemum Garden', domain: 'chrysanthemumgarden.com', color: 0xFF6B4C3B),
+    _wp(
+      id: 'chrysanthemumgarden',
+      name: 'Chrysanthemum Garden',
+      domain: 'chrysanthemumgarden.com',
+      color: 0xFF6B4C3B,
+      note: 'Notice: official site displays a closure notice.',
+    ),
     _wp(id: 'chrysanthemumgarden-org', name: 'Chrysanthemum Garden (Archive)', domain: 'chrysanthemumgarden.org', color: 0xFF8C6239),
     _wp(id: 'ckandawrites', name: 'CKandaWrites', domain: 'ckandawrites.online', color: 0xFF4C2A69),
     _wp(id: 'creativenovels', name: 'Creative Novels', domain: 'creativenovels.com', color: 0xFF4F5D2F, madara: true),
     _wp(id: 'crimsonscrolls', name: 'CrimsonScrolls', domain: 'crimsonscrolls.net', color: 0xFF7A1C1C),
-    _wp(id: 'divinedaolibrary', name: 'Divine Dao Library', domain: 'divinedaolibrary.com', color: 0xFF3E3524),
+    _wp(
+      id: 'divinedaolibrary',
+      name: 'Divine Dao Library',
+      domain: 'divinedaolibrary.com',
+      color: 0xFF3E3524,
+      profile: _fictioneerProfile,
+    ),
     _wp(id: 'dragonholictranslations', name: 'Dragonholic Translations', domain: 'dragonholictranslations.com', color: 0xFF2B2D42, madara: true),
     _wp(id: 'duskblossoms', name: 'Dusk Blossoms', domain: 'duskblossoms.com', color: 0xFF9C5E74),
     _wp(id: 'eternalune', name: 'Eternalune', domain: 'eternalune.com', color: 0xFF8D6E7B),
@@ -195,7 +418,13 @@ class WordPressNovelPlugins {
     ),
     _wp(id: 'velicresrealm', name: 'Velicres Realm', domain: 'velicresrealm.com', color: 0xFF53288C),
     _wp(id: 'wetriedtls', name: 'We Tried TLS', domain: 'wetriedtls.com', color: 0xFF1F3A5F),
-    _wp(id: 'woopread', name: 'WoopRead', domain: 'woopread.com', color: 0xFF22577A, madara: true),
+    _wp(
+      id: 'woopread',
+      name: 'WoopRead',
+      domain: 'woopread.com',
+      color: 0xFF22577A,
+      profile: _woopreadProfile,
+    ),
     _wp(id: 'wordrain69', name: 'WordRain', domain: 'wordrain69.com', color: 0xFF5B3766, madara: true),
     _wp(id: 'wordstotellfeelingstoshow', name: 'Words To Tell Feelings To Show', domain: 'wordstotellfeelingstoshow.com', color: 0xFF9C5E74),
     _wp(id: 'xoxonovels', name: 'XOXO Novels', domain: 'xoxonovels.com', color: 0xFFB85D79),
