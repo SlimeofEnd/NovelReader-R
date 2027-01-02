@@ -1597,4 +1597,220 @@ No stars broke through.
       );
     });
   });
+
+  group('Phase 22: Scraper bug fixes & FanFicFare-compatible adapters', () {
+    test('HtmlUtils extracts deeply nested divs, keeps inline punctuation, and ignores script tags containing </div>', () {
+      const html = '''
+      <div class="chapter-inner">
+        <script>const x = "</div><div>fake";</script>
+        <div class="outer-wrap">
+          <div class="inner-wrap">
+            <p>She whispered, <em>hello</em>, and stepped inside.</p>
+            <p>A second paragraph survived nested divs.</p>
+            <div>Text with<br><br>double break inside div.</div>
+          </div>
+        </div>
+      </div>''';
+      final frag = HtmlUtils.extractElementInnerHtml(
+        html,
+        RegExp(r'''<div[^>]+class=["']chapter-inner["'][^>]*>'''),
+      )!;
+      final paras = HtmlUtils.extractReadableParagraphs(frag);
+      expect(paras, [
+        'She whispered, hello, and stepped inside.',
+        'A second paragraph survived nested divs.',
+        'Text with',
+        'double break inside div.',
+      ]);
+    });
+
+    test('OtwArchiveAdapter preserves clone host and skips author notes to extract role=article chapter text', () {
+      final importer = WebNovelImporter();
+      const indexHtml = '''
+      <html><body>
+        <h2 class="title heading">Orbital Post</h2>
+        <a rel="author" href="/users/dev">Dev</a>
+        <select id="selected_id">
+          <option value="101">1. Launch</option>
+          <option value="102">2. Transit</option>
+        </select>
+      </body></html>''';
+      final res = importer.parseHtmlEntry(
+        indexHtml,
+        Uri.parse('https://squidgeworld.org/collections/scifi/works/55'),
+      );
+      expect(res.novel.sourceName, 'SquidgeWorld');
+      expect(
+        res.novel.chapters.first.sourceUrl,
+        'https://squidgeworld.org/works/55/chapters/101',
+      );
+
+      const chapterHtml = '''
+      <div id="chapters">
+        <div class="notes module"><blockquote class="userstuff"><p>Author note noise.</p></blockquote></div>
+        <div class="userstuff module" role="article">
+          <h3 class="landmark heading">Chapter Text</h3>
+          <p>The hatch sealed behind them with a crisp hiss.</p>
+          <p>Outside, Jupiter filled half the glass.</p>
+        </div>
+      </div>''';
+      final paras = importer.parseChapterHtml(
+        chapterHtml,
+        Uri.parse('https://archiveofourown.org/works/55/chapters/101'),
+      );
+      expect(paras, [
+        'The hatch sealed behind them with a crisp hiss.',
+        'Outside, Jupiter filled half the glass.',
+      ]);
+    });
+
+    test('XenForoAdapter preserves #post fragments and extracts only the target threadmark post', () {
+      final importer = WebNovelImporter();
+      const tmHtml = '''
+      <html><body>
+        <h1 class="p-title-value">Clockwork Vanguard</h1>
+        <div class="structItemContainer">
+          <div class="structItem-title"><a href="/threads/clockwork.99/page-1#post-1001">Chapter 1: Ignition</a></div>
+          <div class="structItem-title"><a href="/threads/clockwork.99/page-1#post-1002">Chapter 2: Descent</a></div>
+        </div>
+      </body></html>''';
+      final index = importer.parseHtmlEntry(
+        tmHtml,
+        Uri.parse('https://forums.spacebattles.com/threads/clockwork.99/threadmarks'),
+      );
+      expect(index.novel.sourceName, 'SpaceBattles');
+      expect(index.novel.chapters.length, 2);
+      expect(
+        index.novel.chapters[1].sourceUrl,
+        'https://forums.spacebattles.com/threads/clockwork.99/page-1#post-1002',
+      );
+
+      const pageHtml = '''
+      <article id="js-post-1001"><div class="bbWrapper"><p>Old chapter one.</p></div></article>
+      <article id="js-post-1002"><div class="bbWrapper"><p>Exact target chapter two prose.</p></div></article>
+      <article id="js-post-1003"><div class="bbWrapper"><p>Reader comment noise.</p></div></article>''';
+      final paras = importer.parseChapterHtml(
+        pageHtml,
+        Uri.parse('https://forums.spacebattles.com/threads/clockwork.99/page-1#post-1002'),
+      );
+      expect(paras, ['Exact target chapter two prose.']);
+    });
+
+    test('eFiction, FanFiction.Net, FIMFiction, Wattpad, TTH, Quotev, and table-driven sites parse cleanly', () {
+      final importer = WebNovelImporter();
+
+      // eFiction TOC & chapter body
+      const efHtml = '''
+      <html><body>
+        <div id="pagetitle">Harbor Echoes</div>
+        <select name="chapter">
+          <option value="1">1. Pier One</option>
+          <option value="2">2. Low Tide</option>
+        </select>
+        <div id="story"><p>Salt mist drifted across the wooden pier.</p></div>
+      </body></html>''';
+      final efRes = importer.parseHtmlEntry(
+        efHtml,
+        Uri.parse('https://www.siye.co.uk/siye/viewstory.php?sid=77'),
+      );
+      expect(efRes.novel.chapters.length, 2);
+      expect(
+        efRes.novel.chapters[1].sourceUrl,
+        'https://www.siye.co.uk/siye/viewstory.php?sid=77&chapter=2',
+      );
+      expect(
+        importer.parseChapterHtml(
+          efHtml,
+          Uri.parse('https://www.siye.co.uk/siye/viewstory.php?sid=77&chapter=1'),
+        ),
+        ['Salt mist drifted across the wooden pier.'],
+      );
+
+      // FanFiction.Net / FictionPress
+      const ffnHtml = '''
+      <html><head><meta property="og:title" content="Skyline Run" /></head><body>
+        <select id="chap_select">
+          <option value="1">1. Rooftop</option>
+          <option value="2">2. Subway</option>
+        </select>
+        <div id="storytext"><p>He jumped the gap just as the siren rose.</p></div>
+      </body></html>''';
+      final ffnRes = importer.parseHtmlEntry(
+        ffnHtml,
+        Uri.parse('https://www.fanfiction.net/s/4242/1/Skyline'),
+      );
+      expect(ffnRes.novel.chapters.length, 2);
+      expect(
+        ffnRes.novel.chapters[1].sourceUrl,
+        'https://www.fanfiction.net/s/4242/2/',
+      );
+      expect(
+        importer.parseChapterHtml(
+          ffnHtml,
+          Uri.parse('https://www.fanfiction.net/s/4242/1/'),
+        ),
+        ['He jumped the gap just as the siren rose.'],
+      );
+
+      // Wattpad <pre><p data-p-id="...">
+      expect(
+        importer.parseChapterHtml(
+          '<div class="panel-reading"><pre><p data-p-id="a">First Wattpad line.</p><p data-p-id="b">Second Wattpad line.</p></pre></div>',
+          Uri.parse('https://www.wattpad.com/12345-ch-1'),
+        ),
+        ['First Wattpad line.', 'Second Wattpad line.'],
+      );
+
+      // FIMFiction, TTH, Quotev, Ficbook, FanFiktion.de, SpiritFanfiction, AsianFanfics
+      expect(
+        importer.parseChapterHtml(
+          '<div id="chapter-container"><p>FIMFiction text.</p></div>',
+          Uri.parse('https://www.fimfiction.net/story/1/1/test'),
+        ),
+        ['FIMFiction text.'],
+      );
+      expect(
+        importer.parseChapterHtml(
+          '<div id="storyinnerbody"><p>TTH chapter body.</p></div>',
+          Uri.parse('https://www.tthfanfic.org/Story-123'),
+        ),
+        ['TTH chapter body.'],
+      );
+      expect(
+        importer.parseChapterHtml(
+          '<div id="rescontent"><p>Quotev chapter body.</p></div>',
+          Uri.parse('https://www.quotev.com/story/123'),
+        ),
+        ['Quotev chapter body.'],
+      );
+      expect(
+        importer.parseChapterHtml(
+          '<div class="js-part-text"><p>Ficbook paragraph.</p></div>',
+          Uri.parse('https://ficbook.net/readfic/123/456'),
+        ),
+        ['Ficbook paragraph.'],
+      );
+      expect(
+        importer.parseChapterHtml(
+          '<div class="user-formatted-inner"><p>FanFiktion paragraph.</p></div>',
+          Uri.parse('https://www.fanfiktion.de/s/abc/1'),
+        ),
+        ['FanFiktion paragraph.'],
+      );
+      expect(
+        importer.parseChapterHtml(
+          '<div class="texto-capitulo"><p>Spirit paragraph.</p></div>',
+          Uri.parse('https://www.spiritfanfiction.com/historia/test-123'),
+        ),
+        ['Spirit paragraph.'],
+      );
+      expect(
+        importer.parseChapterHtml(
+          '<div id="user-submitted-body"><p>AsianFanfics paragraph.</p></div>',
+          Uri.parse('https://www.asianfanfics.com/story/view/123'),
+        ),
+        ['AsianFanfics paragraph.'],
+      );
+    });
+  });
 }

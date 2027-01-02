@@ -1789,6 +1789,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
                         if (_webFallbackUrl != null && _webFallbackChIdx != null)
                           WebViewHtmlLoader(
                             url: _webFallbackUrl!,
+                            hasContent: (resolvedUrl, html) => widget.controller
+                                .hasReadableChapterHtml(html, resolvedUrl),
                             onHtmlReady: (resolvedUrl, html) {
                               final targetCh = _webFallbackChIdx!;
                               final saved =

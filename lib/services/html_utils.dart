@@ -61,23 +61,29 @@ class HtmlUtils {
 
   /// Strips non-content sections (scripts, styles, nav, header, footer, aside,
   /// forms, SVGs, comments) so article/TOC extractors stay clean.
-  static String stripChrome(String html, {bool stripLayoutLandmarks = true}) {
-    var out = html
-        .replaceAll(RegExp(r'<!--[\s\S]*?-->'), ' ')
-        .replaceAll(
-          RegExp(
-            r'<(script|style|noscript|svg|iframe|canvas|template|head)[^>]*>[\s\S]*?</\1>',
-            caseSensitive: false,
-          ),
-          ' ',
-        )
-        .replaceAll(
-          RegExp(
-            r'<(form|button|select|textarea|input)[^>]*>[\s\S]*?</\1>',
-            caseSensitive: false,
-          ),
-          ' ',
-        );
+  static String stripChrome(
+    String html, {
+    bool stripLayoutLandmarks = true,
+    bool stripForms = true,
+  }) {
+    var out = _stripNonMarkupNoise(html);
+    if (stripForms) {
+      out = out.replaceAll(
+        RegExp(
+          r'<(form|button|select|textarea|input)[^>]*>[\s\S]*?</\1>',
+          caseSensitive: false,
+        ),
+        ' ',
+      );
+    } else {
+      out = out.replaceAll(
+        RegExp(
+          r'<(button|select|textarea|input)[^>]*>[\s\S]*?</\1>',
+          caseSensitive: false,
+        ),
+        ' ',
+      );
+    }
     if (stripLayoutLandmarks) {
       out = out.replaceAll(
         RegExp(
@@ -103,6 +109,16 @@ class HtmlUtils {
     }
     return out;
   }
+
+  static String _stripNonMarkupNoise(String html) => html
+      .replaceAll(RegExp(r'<!--[\s\S]*?-->'), ' ')
+      .replaceAll(
+        RegExp(
+          r'<(script|style|noscript|svg|iframe|canvas|template|head)[^>]*>[\s\S]*?</\1>',
+          caseSensitive: false,
+        ),
+        ' ',
+      );
 
   /// Extracts a `<meta>` content attribute by matching `property` or `name`.
   static String? extractMeta(String html, List<String> keys) {
@@ -156,8 +172,10 @@ class HtmlUtils {
 
   /// Extracts the inner HTML of the first balanced element whose opening tag
   /// matches [openTagPattern] (e.g. `id="chapters"` or `class="chapter-content"`).
+  /// Strips comments/scripts first so embedded tag strings never break depth math.
   static String? extractElementInnerHtml(String html, RegExp openTagPattern) {
-    final match = openTagPattern.firstMatch(html);
+    final safeHtml = _stripNonMarkupNoise(html);
+    final match = openTagPattern.firstMatch(safeHtml);
     if (match == null) return null;
     final tagMatch = RegExp(r'^<([a-zA-Z0-9]+)\b').firstMatch(match.group(0)!);
     if (tagMatch == null) return null;
@@ -169,77 +187,52 @@ class HtmlUtils {
       caseSensitive: false,
     );
     var depth = 1;
-    for (final t in tokenRe.allMatches(html, contentStart)) {
+    for (final t in tokenRe.allMatches(safeHtml, contentStart)) {
       final isClosing = t.group(1) == '/';
       final isSelfClosing = t.group(2) == '/';
       if (isSelfClosing) continue;
       if (isClosing) {
         depth--;
         if (depth == 0) {
-          return html.substring(contentStart, t.start);
+          return safeHtml.substring(contentStart, t.start);
         }
       } else {
         depth++;
       }
     }
     // Fallback slice if closing tag was malformed.
-    final fallbackEnd = (contentStart + 250000).clamp(contentStart, html.length);
-    return html.substring(contentStart, fallbackEnd);
+    final fallbackEnd =
+        (contentStart + 250000).clamp(contentStart, safeHtml.length);
+    return safeHtml.substring(contentStart, fallbackEnd);
   }
 
   /// Extracts all clean paragraphs from an HTML fragment (typically a chapter
-  /// body container). Preserves `<br><br>` line breaks and skips empty/noise tags.
+  /// body container). Uses block-boundary splitting instead of flat regex
+  /// matching so arbitrarily nested `<div>`/`<p>`/`<pre>`/`<blockquote>`
+  /// wrappers never swallow inner paragraphs.
   static List<String> extractReadableParagraphs(
     String fragment, {
     int minLength = 1,
     bool filterUiNoise = true,
+    bool stripForms = false,
   }) {
-    var body = stripChrome(fragment);
-    // Split double <br> sequences into paragraph markers so legacy sites work.
-    body = body.replaceAll(
-      RegExp(r'(?:<br\s*/?>\s*){2,}', caseSensitive: false),
-      '</p><p>',
-    );
-
-    final blocks = RegExp(
-      r'<(p|blockquote|li|h2|h3|div)\b[^>]*>([\s\S]*?)</\1>',
-      caseSensitive: false,
-    ).allMatches(body);
+    var body = stripChrome(fragment, stripForms: stripForms);
+    body = body
+        .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
+        .replaceAll(
+          RegExp(
+            r'</?(?:p|blockquote|li|h[1-6]|div|section|article|main|tr|td|th|pre|hr|table|tbody|thead|ul|ol|dl|dt|dd)\b[^>]*>',
+            caseSensitive: false,
+          ),
+          '\n',
+        );
 
     final paragraphs = <String>[];
-    for (final m in blocks) {
-      final tag = (m.group(1) ?? '').toLowerCase();
-      final raw = m.group(2) ?? '';
-      // Skip wrapper divs containing nested block elements.
-      if (tag == 'div' &&
-          RegExp(r'<(?:p|div|table|ul|ol|section|article|h[1-6])\b',
-                  caseSensitive: false)
-              .hasMatch(raw)) {
-        continue;
-      }
-      final withNewlines = raw.replaceAll(
-        RegExp(r'<br\s*/?>', caseSensitive: false),
-        '\n',
-      );
-      for (final line in withNewlines.split('\n')) {
-        final cleaned = cleanText(line);
-        if (cleaned.length < minLength) continue;
-        if (filterUiNoise && _isNoiseParagraph(cleaned)) continue;
-        paragraphs.add(cleaned);
-      }
-    }
-
-    if (paragraphs.isEmpty) {
-      final plain = body.replaceAll(
-        RegExp(r'<br\s*/?>|</(?:p|div|tr|li|h[1-6])>', caseSensitive: false),
-        '\n',
-      );
-      for (final line in plain.split('\n')) {
-        final cleaned = cleanText(line);
-        if (cleaned.length < minLength) continue;
-        if (filterUiNoise && _isNoiseParagraph(cleaned)) continue;
-        paragraphs.add(cleaned);
-      }
+    for (final line in body.split('\n')) {
+      final cleaned = cleanInlineText(line);
+      if (cleaned.length < minLength) continue;
+      if (filterUiNoise && _isNoiseParagraph(cleaned)) continue;
+      paragraphs.add(cleaned);
     }
 
     return paragraphs;
@@ -252,7 +245,9 @@ class HtmlUtils {
         lower == 'previous chapter' ||
         lower == 'next chapter' ||
         lower == 'table of contents' ||
-        lower == 'skip to content') {
+        lower == 'skip to content' ||
+        lower == 'click to expand...' ||
+        lower == 'spoiler') {
       return true;
     }
     return false;
@@ -263,6 +258,7 @@ class HtmlUtils {
     String html,
     Uri baseUri, {
     bool stripChromeFirst = true,
+    bool preserveFragment = false,
   }) {
     final source = stripChromeFirst ? stripChrome(html) : html;
     final links = <({String label, String url})>[];
@@ -274,7 +270,11 @@ class HtmlUtils {
       final rawHref = (m.group(1) ?? m.group(2) ?? '').trim();
       final label = cleanText(m.group(3) ?? '');
       if (rawHref.isEmpty || label.isEmpty) continue;
-      final resolved = resolveUrl(baseUri, rawHref);
+      final resolved = resolveUrl(
+        baseUri,
+        rawHref,
+        preserveFragment: preserveFragment,
+      );
       if (resolved == null) continue;
       if (seen.add(resolved)) {
         links.add((label: label, url: resolved));
@@ -283,7 +283,11 @@ class HtmlUtils {
     return links;
   }
 
-  static String? resolveUrl(Uri baseUri, String? raw) {
+  static String? resolveUrl(
+    Uri baseUri,
+    String? raw, {
+    bool preserveFragment = false,
+  }) {
     if (raw == null) return null;
     final trimmed = decodeEntities(raw).trim();
     if (trimmed.isEmpty ||
@@ -297,11 +301,20 @@ class HtmlUtils {
     try {
       final resolved = baseUri.resolve(trimmed);
       if (resolved.scheme != 'http' && resolved.scheme != 'https') return null;
-      return resolved.toString().split('#').first;
+      final str = resolved.toString();
+      return preserveFragment ? str : str.split('#').first;
     } catch (_) {
       return null;
     }
   }
+
+  /// Strips inline tags without inserting stray spaces before punctuation
+  /// (e.g. `<em>hello</em>,` -> `hello,`).
+  static String cleanInlineText(String raw) => normalizeWhitespace(
+        decodeEntities(
+          raw.replaceAll(RegExp(r'<[^>]+>'), ''),
+        ),
+      );
 
   static String cleanText(String raw) => normalizeWhitespace(
         decodeEntities(

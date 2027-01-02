@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/novel.dart';
+import 'adapters/fanfic_adapters.dart';
 import 'epub_parser.dart';
 import 'html_utils.dart';
 
@@ -130,6 +131,7 @@ class GenericHtmlSourceAdapter implements NovelSourceAdapter {
       r'''<div[^>]+class=["'][^"']*\bchapter-inner\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bchapter-content\b[^"']*["'][^>]*>''',
       r'''<div[^>]+id=["']chapter-content["'][^>]*>''',
+      r'''<div[^>]+id=["']chapter-container["'][^>]*>''',
       r'''<div[^>]+id=["']chr-content["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bchr-c\b[^"']*["'][^>]*>''',
       r'''<div[^>]+id=["']chapter-c["'][^>]*>''',
@@ -138,6 +140,21 @@ class GenericHtmlSourceAdapter implements NovelSourceAdapter {
       r'''<div[^>]+class=["'][^"']*\bcha-words\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bcha-content\b[^"']*["'][^>]*>''',
       r'''<div[^>]+id=["']chp_raw["'][^>]*>''',
+      r'''<div[^>]+id=["']storytext["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bstorytext\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+id=["']storyinnerbody["'][^>]*>''',
+      r'''<div[^>]+id=["']story["'][^>]*>''',
+      r'''<div[^>]+id=["']rescontent["'][^>]*>''',
+      r'''<div[^>]+id=["']user-submitted-body["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\buser-formatted-inner\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bjs-part-text\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bpart_text\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bfic_text\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\btexto-capitulo\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bpanel-reading\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bbbWrapper\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\beText\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\beMessage\b[^"']*["'][^>]*>''',
       r'''<div[^>]+id=["']article["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\btxt\b[^"']*["'][^>]*>''',
       r'''<div[^>]+id=["']showtxt["'][^>]*>''',
@@ -153,9 +170,9 @@ class GenericHtmlSourceAdapter implements NovelSourceAdapter {
       r'''<div[^>]+class=["'][^"']*\bnovel_content\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bchapter-body\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bstory-body\b[^"']*["'][^>]*>''',
-      r'''<div[^>]+id=["']storytext["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\btext-content\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bmw-parser-output\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\buserstuff\b[^"']*["'][^>]+role=["']article["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\buserstuff\b[^"']*["'][^>]*>''',
       r'''<div[^>]+itemprop=["']articleBody["'][^>]*>''',
       r'''<div[^>]+id=["']content["'][^>]*>''',
@@ -176,7 +193,11 @@ class GenericHtmlSourceAdapter implements NovelSourceAdapter {
         best = frag;
         bestLen = proseLen;
         // Dedicated chapter containers with substantial prose win immediately.
-        if (proseLen >= 600 && !p.startsWith(r'''<div[^>]+id=["']content''') && !p.startsWith('<article') && !p.startsWith('<main')) {
+        if (proseLen >= 600 &&
+            !p.startsWith(r'''<div[^>]+id=["']content''') &&
+            !p.startsWith('<article') &&
+            !p.startsWith('<main') &&
+            !p.contains(r'\btext-left\b')) {
           return frag;
         }
       }
@@ -281,7 +302,7 @@ class GenericHtmlSourceAdapter implements NovelSourceAdapter {
       caseSensitive: false,
     );
     final chapterUrlRe = RegExp(
-      r'/(?:chapter|chap|ch|episode|ep|read|works/\d+/chapters)[/\-_]?\d*',
+      r'/(?:chapter|chap|ch|episode|ep|read|works/\d+/chapters|readfic/\d+|fanfic/c)[/\-_]?\d*',
       caseSensitive: false,
     );
     final junkRe = RegExp(
@@ -303,7 +324,11 @@ class GenericHtmlSourceAdapter implements NovelSourceAdapter {
         continue;
       }
       if (!inDedicatedContainer && junkRe.hasMatch(label)) continue;
+      final hasChapterQuery = linkUri.queryParameters.containsKey('chapter') ||
+          linkUri.queryParameters.containsKey('chap') ||
+          linkUri.queryParameters.containsKey('ch');
       if (inDedicatedContainer ||
+          hasChapterQuery ||
           chapterTitleRe.hasMatch(label) ||
           chapterUrlRe.hasMatch(linkUri.path)) {
         matches.add((title: label, url: link.url));
@@ -1398,10 +1423,18 @@ class WebNovelImporter {
               ProjectGutenbergAdapter(),
               StandardEbooksAdapter(),
               RoyalRoadAdapter(),
-              ArchiveOfOurOwnAdapter(),
+              OtwArchiveAdapter(),
+              XenForoAdapter(),
+              FanFictionNetAdapter(),
+              EFictionAdapter(),
+              FimFictionAdapter(),
+              WattpadAdapter(),
+              TthFanficAdapter(),
+              QuotevAdapter(),
               ScribbleHubAdapter(),
               SyosetuAdapter(),
               KakuyomuAdapter(),
+              GeneralFanficSitesAdapter(),
               GenericHtmlSourceAdapter(),
             ],
         _client = client ?? http.Client();
@@ -1412,7 +1445,15 @@ class WebNovelImporter {
   static final List<String> documentedSites = const [
     'Royal Road',
     'Scribble Hub',
-    'Archive of Our Own (AO3)',
+    'Archive of Our Own (AO3) & OTW clones (SquidgeWorld, Ad Astra, CFA, Superlove)',
+    'SpaceBattles / Sufficient Velocity / Questionable Questing / AlternateHistory / The Sietch',
+    'FanFiction.Net & FictionPress (public HTML; often behind Cloudflare)',
+    'eFiction Archives (30+ viewstory.php sites incl. SIYE, Potions & Snitches, WhoFic, Twilighted, EFP)',
+    'FIMFiction',
+    'Wattpad',
+    'Twisting the Hellmouth (tthfanfic.org)',
+    'Quotev',
+    'AsianFanfics, FanFiktion.de, Ficbook, Ficwad, Fanfics.me, Fanfictions.fr, MediaMiner, Spirit Fanfiction, ChiReads, FictionHunt, Fiction.live & more',
     'Project Gutenberg',
     'Standard Ebooks',
     'Internet Archive',

@@ -302,6 +302,32 @@ User supplied 9 reference screenshots (`jdw6s6.jpg`–`wmcmqf.jpg`) from the `Ad
    - Updated `LibraryScreen._openNovel` / `_openReader` to route `SourceKind.comic` → `ComicReaderScreen` and `SourceKind.audiobook` → `InAppBrowserScreen`.
 - **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings), `flutter test` (**39/39 passed**, incl. new `FreeCatalogService` unit test verifying LibriVox + Pepper&Carrot parsing & URL generation), `flutter build web --release` (`75.6s`), and mobile browser QA (`412×880`, host-verified `final_step_18.png`, zero `RenderFlex` overflows across all 5 `Free books` rows, `Free audiobooks`, `Free comics`, and `Free comic sites`). During web QA, live `archive.org` LibriVox titles loaded cleanly (`"The Heart of a Mystery"`, `"William Again"`), while browser CORS blocked `archive.org/services/img/*` cover images and `peppercarrot.com/0_sources/episodes.json` (native Android/iOS/Windows/Linux builds are unaffected; web shows clean fallback + `More free comic sites`).
 
+---
+
+## Phase 22 — Chapter Scraper Bug Fixes & Clean-Room FanFicFare-Compatible Adapters (2027-01-02)
+
+User reported chapter scraping was failing and referenced FanFicFare's public `SupportedSites` wiki list (`https://github.com/JimmXinu/FanFicFare/wiki/SupportedSites`). Only the public Markdown domain/URL list was consulted — zero GPL Python source code from FanFicFare was read or reused.
+
+### Root Causes Fixed
+1. **Catastrophic nested-`<div>` paragraph drop in [html_utils.dart](../lib/services/html_utils.dart):**
+   - `extractReadableParagraphs` previously matched `<(p|...|div)>([\s\S]*?)</\1>` lazily and skipped any `<div>` containing nested `<p>`/`<div>` tags, advancing the regex cursor past `</div>` and silently deleting entire chapters wrapped in nested divs! Replaced with O(n) block-boundary splitting (`<br>` + block open/close tags → `\n`) plus `cleanInlineText` (avoids stray spaces before punctuation around `<em>`/`<i>` tags).
+   - Stripped comments and `<script>`/`<style>` blocks before balanced tag extraction in `extractElementInnerHtml` so embedded `"</div>"` strings inside inline JS never terminate extraction prematurely.
+   - Added `preserveFragment` to `resolveUrl`/`extractLinks` so XenForo threadmarks keep `#post-<id>` fragments.
+2. **Query-parameter TOCs, `WebViewHtmlLoader` premature capture & eFiction trailing `#`:**
+   - Expanded `GenericHtmlSourceAdapter._extractMainContentFragment` with FanFicFare site containers (`#story`, `#storytext`, `.storytext`, `#storyinnerbody`, `#rescontent`, `#user-submitted-body`, `.user-formatted-inner`, `.js-part-text`, `.part_text`, `.fic_text`, `.texto-capitulo`, `.panel-reading`, `.bbWrapper`, `#chapter-container`, `.eText`, `.eMessage`) and updated `extractGenericToc` to accept `?chapter=`/`?chap=`/`?ch=` query params.
+   - Added optional `hasContent` predicate (and 5th retry) to [webview_html_loader.dart](../lib/ui/widgets/webview_html_loader.dart) wired to `AppController.hasReadableChapterHtml` in [reader_screen.dart](../lib/ui/screens/reader_screen.dart) so WebView waits until real chapter paragraphs hydrate instead of stopping on bare nav chrome.
+   - Fixed `EFictionAdapter` chapter URL builder to use `Uri.removeFragment()` instead of `fragment: ''` (caught by unit test emitting a trailing `#`).
+
+### Clean-Room Site Adapters Added ([fanfic_adapters.dart](../lib/services/adapters/fanfic_adapters.dart))
+- **`OtwArchiveAdapter`**: AO3 + OTW clones (`squidgeworld.org`, `adastrafanfic.com`, `cfaarchive.org`, `superlove.sayitditto.net`); preserves actual clone host and prefers `<div class="userstuff" role="article">` to skip author notes.
+- **`XenForoAdapter`**: SpaceBattles, Sufficient Velocity, Questionable Questing, AlternateHistory/AltHistory, The Sietch; preserves `#post-<id>` fragments and extracts only `<article id="js-post-<id>">`'s `.bbWrapper`.
+- **`EFictionAdapter`**: 33+ active general-audience `viewstory.php?sid=` archives with `<select name="chapter">` TOCs and `#story`/`#storytext` extraction.
+- **`FanFictionNetAdapter`**: FanFiction.Net & FictionPress (`<select id="chap_select">` + `#storytext`). *(Honest note: frequently Cloudflare-gated — never bypassed.)*
+- **`FimFictionAdapter`**, **`WattpadAdapter`** (`<p data-p-id="...">`), **`TthFanficAdapter`** (`#storyinnerbody`), **`QuotevAdapter`** (`#rescontent`), and table-driven **`GeneralFanficSitesAdapter`** (27 additional active sites including Ficbook, FanFiktion.de, SpiritFanfiction, AsianFanfics, MediaMiner, ChiReads, FictionHunt, Fiction.live, etc.).
+- **Clean-room exclusions:** Removed/dead sites, test stubs (`test1–4.com`), pirate aggregators (`novelfull`, `novelonlinefull`, `novelall`), and explicitly adult/NSFW-only sites were intentionally omitted from dedicated adapters.
+- **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings in all modified/new files), `flutter test` (**43/43 passed**, incl. nested-div regression test and synthetic HTML fixture tests for OTW clones, XenForo `#post` isolation, eFiction, FFN, Wattpad, FIMFiction, TTH, Quotev, Ficbook, FanFiktion.de, SpiritFanfiction, and AsianFanfics), and `flutter build web --release` (`74.1s`).
+
+
 
 
 

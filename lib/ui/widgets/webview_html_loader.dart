@@ -22,12 +22,14 @@ class WebViewHtmlLoader extends StatefulWidget {
     required this.url,
     required this.onHtmlReady,
     required this.onError,
+    this.hasContent,
     this.timeout = const Duration(seconds: 20),
   });
 
   final String url;
   final void Function(String url, String html) onHtmlReady;
   final void Function(String message) onError;
+  final bool Function(String url, String html)? hasContent;
   final Duration timeout;
 
   @override
@@ -110,7 +112,7 @@ class _WebViewHtmlLoaderState extends State<WebViewHtmlLoader> {
   Future<void> _attemptExtract(String finishedUrl) async {
     if (_completed || !mounted || _ctrl == null) return;
     // Retry briefly for JS-rendered chapter bodies (e.g., SPAs / hydration).
-    for (var attempt = 0; attempt < 4; attempt++) {
+    for (var attempt = 0; attempt < 5; attempt++) {
       if (attempt > 0) {
         await Future<void>.delayed(const Duration(milliseconds: 900));
       } else {
@@ -134,7 +136,7 @@ class _WebViewHtmlLoaderState extends State<WebViewHtmlLoader> {
         final html = decoded['html'] as String? ?? '';
         final url = (decoded['url'] as String? ?? finishedUrl).trim();
         if (HtmlUtils.looksLikeChallengePage(200, html)) {
-          if (attempt == 3) {
+          if (attempt == 4) {
             _completed = true;
             _timeoutTimer?.cancel();
             widget.onError(
@@ -143,14 +145,17 @@ class _WebViewHtmlLoaderState extends State<WebViewHtmlLoader> {
           }
           continue;
         }
-        if (textLen >= 180 || attempt == 3) {
+        final ready = widget.hasContent != null
+            ? widget.hasContent!(url, html)
+            : textLen >= 180;
+        if (ready || attempt == 4) {
           _completed = true;
           _timeoutTimer?.cancel();
           widget.onHtmlReady(url, html);
           return;
         }
       } catch (_) {
-        if (attempt == 3 && !_completed && mounted) {
+        if (attempt == 4 && !_completed && mounted) {
           _completed = true;
           _timeoutTimer?.cancel();
           widget.onError('Could not read rendered chapter HTML from WebView.');

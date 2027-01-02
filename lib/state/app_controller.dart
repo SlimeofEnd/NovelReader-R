@@ -613,6 +613,13 @@ class AppController extends ChangeNotifier {
     return fetched;
   }
 
+  /// Checks whether [html] yields readable chapter paragraphs via the matching
+  /// site adapter or Readability prose-density fallback.
+  bool hasReadableChapterHtml(String html, String sourceUrl) {
+    final uri = Uri.tryParse(sourceUrl) ?? Uri.parse('https://example.org');
+    return _webImporter.parseChapterHtml(html, uri).isNotEmpty;
+  }
+
   /// Extracts readable chapter paragraphs from live WebView-rendered HTML and
   /// saves them offline on [chapterIndex]. Returns `null` if no prose matched.
   Chapter? saveRenderedChapterHtml(
