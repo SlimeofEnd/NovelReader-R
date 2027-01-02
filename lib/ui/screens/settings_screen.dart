@@ -847,7 +847,7 @@ class SettingsScreen extends StatelessWidget {
               palette: palette,
               onTap: () {
                 final summary =
-                    'NovelReader-R 1.5.2 · titles=${controller.activeNovels.length} · theme=${s.themePreset.name} · mode=${s.readingMode.name} · tex=${s.readerBackgroundTexture}';
+                    'NovelReader-R 1.6.0 · titles=${controller.activeNovels.length} · theme=${s.themePreset.name} · mode=${s.readingMode.name} · tex=${s.readerBackgroundTexture}';
                 Clipboard.setData(ClipboardData(text: summary));
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Diagnostic summary copied to clipboard.')),
@@ -861,11 +861,11 @@ class SettingsScreen extends StatelessWidget {
               palette: palette,
               onTap: () => _showInfoDialog(
                 context,
-                'What\'s New · v1.5.2 (Clean-Room)',
-                '• Upgraded Archive of Our Own (AO3) scraping (?view_adult=true, /navigate fallback, ?view_full_work=true, multi-author parsing, HTTP 429 retry & batch early-exit, single-chapter detection).\n'
-                    '• Added interactive Ad & Tracker Blocker Shield inside the in-app browser (golden solid shield = UP, hollow = DOWN, per-site toggle, live blocked tracker sheet, cosmetic CSS & request blocking).\n'
-                    '• Remade modular Adapter architecture with 184 built-in site adapters across EN, ZH (19), and JA (7), including MediaWiki (Baka-Tsuki, Wikisource), WordPress/Madara/Blogspot/Fictioneer, Novel CMS/MTL, and Public Domain/EPUB portals — plugin manager removed.\n'
-                    '• Redesigned Library long-press options sheet (6-circle Reading Status incl. None), 3-column Arrange shelf grid (drag or tap-to-swap), multi-category Add to category checkboxes, and pure-Dart EPUB 3 export (Save as EPUB).',
+                'What\'s New · v1.6.0 (Clean-Room)',
+                '• Removed the plugin system and rebuilt the clean-room adapter engine with all 184 built-in site adapters across EN, ZH (19), and JA (7) — verified to add stories and open chapters cleanly.\n'
+                    '• Fixed real-world scraping bugs across Syosetu (Re:Zero relative TOC), Kakuyomu (episode order), Wikisource (Parsoid attributes), Baka-Tsuki (footnotes & non-story subpages), Divine Dao Library (Fictioneer), WoopRead, Vagabond Storyteller, Hetushu, Zhenhunxiaoshuo, Akatsuki Novels, TTH, Wattpad (public parts), NovGo, and FanMTL.\n'
+                    '• Hardened HTML & charset handling: quote-aware multi-line tag stripping, balanced noise removal, unquoted href support, 38 named entities, data-src cover priority, AWS WAF/Anubis/browser_check challenge detection, and legacy GBK/Big5 encoding warnings.\n'
+                    '• Includes all v1.5.2 features: AO3 upgrades, golden/hollow Ad & Tracker Blocker Shield, EPUB 3 export, Library options sheet, 3-column Arrange grid, and multi-category checkboxes.',
               ),
             ),
             _row(
@@ -895,7 +895,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Version 1.5.2 · Clean-Room Edition',
+                    'Version 1.6.0 · Clean-Room Edition',
                     style: TextStyle(
                       fontFamily: 'monospace',
                       fontSize: 11.5,
