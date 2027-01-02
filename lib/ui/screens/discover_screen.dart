@@ -9,6 +9,7 @@ import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/import_sheet.dart';
 import 'in_app_browser_screen.dart';
+import 'plugins_screen.dart';
 import 'reader_screen.dart';
 
 class DiscoverScreen extends StatefulWidget {
@@ -645,6 +646,45 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                     ],
                   ),
                 ),
+                InkWell(
+                  borderRadius: BorderRadius.circular(22),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => PluginsScreen(controller: c),
+                    ),
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.surfaceElevated,
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: palette.border),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.extension_outlined,
+                          size: 15,
+                          color: palette.accent,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Plugins',
+                          style: TextStyle(
+                            color: palette.text,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
                 InkWell(
                   borderRadius: BorderRadius.circular(22),
                   onTap: () => setState(() => _editing = !_editing),

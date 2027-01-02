@@ -9,7 +9,7 @@ A clean-room, offline-first, cross-platform novel, ebook, and read-aloud reader 
 ## Key Features Implemented
 
 - **Unified Library & Organization:** Editorial `Continue reading` serif/italic header, top utility circles (`Lamp`, `Search`, `Notifications` with update badge), scope switcher + category pills with dot & count, hero `PICKING UP WHERE YOU LEFT OFF` card, `YOUR SHELF` toolbar (`Pick for me`, `Arrange`, `Multi-select`, `Find series`), **`Grid | List | Compact`** switcher, cloth-bound fallback covers (with monogram mini thumbnails), series stacking (`2 VOL`), soft-remove Reading History with restore, and expanded-pill floating dock + circular `+` FAB + circular-cover mini-player.
-- **Discover Sources Directory:** `Top picks` section with count badge, search across sources, colored emblem source cards with globe domains, `CUSTOM` tags, star toggles, and `Edit` mode to add/remove custom sources (persisted in backups).
+- **Discover Sources Directory & Modular Plugin System:** **122 built-in source plugins** organized cleanly by engine family under `lib/services/plugins/` (`Core/Fanfic`, `MediaWiki`, `WordPress/Madara`, `Novel CMS/MTL`, `Public Domain & EPUB`), `Top picks` section with count badge, search across sources, emblem cards, star toggles, `Edit` mode, and a dedicated **`Source Plugins`** manager screen (accessible from `Discover` and `Settings`) with per-plugin enable/disable switches, family filters, and custom **JSON declarative plugin import/removal** (persisted across backups).
 - **Offline-First Importers:**
   - Pure-Dart **EPUB** importer (ZIP + `container.xml` + OPF metadata + NCX TOC + XHTML sanitization + automatic Arabic/Hebrew RTL detection).
   - **TXT** importer (heading-based chapter splitter + fallback chunking).
@@ -45,7 +45,7 @@ A clean-room, offline-first, cross-platform novel, ebook, and read-aloud reader 
 ## Documentation & Process Records
 
 - [docs/SPEC.md](docs/SPEC.md) — Clean-room functional specification
-- [docs/FEATURE_PARITY.md](docs/FEATURE_PARITY.md) — 138-item parity matrix with verification status
+- [docs/FEATURE_PARITY.md](docs/FEATURE_PARITY.md) — 142-item parity matrix with verification status
 - [docs/RECREATION_LOG.md](docs/RECREATION_LOG.md) — Chronological log of research, implementation, verification, and visual QA fixes
 - [SKILL.md](SKILL.md) — Repository architecture, clean-room rules, and feature workflow
 
@@ -92,16 +92,19 @@ packaging/
   windows/installer.iss       # Inno Setup 6 Windows installer script
 lib/
   main.dart                   # Entry point & dynamic Material 3 theme wiring
-  models/                     # Novel (multi-category, ReadingStatus.none), annotations, settings (shield state), stats, backup
-  services/                   # Pure-Dart EPUB import/export, TXT, importer + fanfic adapters, AdTrackerBlocker, search, TTS, sync, storage, translation, recap, backup, gamification
+  models/                     # Novel (multi-category, ReadingStatus.none), annotations, settings (shield & plugin state), stats, backup
+  services/
+    plugins/                  # Modular SourcePlugin framework + 122 built-in site plugins across 5 engine-family files (Core/Fanfic, MediaWiki, WordPress/Madara, Novel CMS/MTL, Public Domain/EPUB)
+    adapters/                 # Specialized fanfic parsers (OTW/AO3, XenForo, eFiction, FFN, Wattpad, etc.)
+    ...                       # Pure-Dart EPUB import/export, TXT, AdTrackerBlocker, search, TTS, sync, storage, translation, recap, backup, gamification
   state/app_controller.dart   # Central ChangeNotifier state orchestration
   theme/app_theme.dart        # 9 paper themes & accent swatches
   ui/
     home_shell.dart           # Customizable floating dock, + FAB, & circular-cover mini-player
-    screens/                  # Library, Discover, Browser (w/ Shield), Detail, Reader, Listening, Notebook/Vocab, Stats, Achievements, Sync, Settings
+    screens/                  # Library, Discover, Plugins, Browser (w/ Shield), Detail, Reader, Listening, Notebook/Vocab, Stats, Achievements, Sync, Settings
     widgets/                  # BookCover, CategoryPickerSheet, ImportSheet, ReaderBackground, ReaderDisplaySheet, ReaderTranslateSheet, WebViewHtmlLoader
 test/
-  services_test.dart          # 46 unit tests covering services, AO3/fanfic scraping, AdTrackerBlocker, EPUB export, sync, storage, TTS, rewards, & edge cases
+  services_test.dart          # 49 unit tests covering services, plugins, AO3/fanfic scraping, AdTrackerBlocker, EPUB export, sync, storage, TTS, rewards, & edge cases
   widget_test.dart            # Integration test traversing core UI flows
 ```
 
@@ -109,8 +112,8 @@ test/
 
 ## Verification Summary
 
-- **Automated tests:** `47/47` passing (`flutter test` covering EPUB import & EPUB 3 export round-trip, TXT/URL import, Readability & FanFicFare-compatible site adapters incl. AO3 `view_adult`/`navigate`/`view_full_work`/`429`, `AdTrackerBlocker` & per-site shield persistence, multi-category & custom shelf reorder, search APIs, translation/summarization, spoiler-free recap, TTS/voices/sleep timer, sharded storage migration/GC, AES-256-GCM encrypted sync, daily check-in rewards, unlimited batch downloads & cancel, backup safety, 9×9 ranks, 55 badges, `v1.4.0` reader settings/contrast helper, plus end-to-end widget test at `412×915`).
+- **Automated tests:** `50/50` passing (`flutter test` covering EPUB import & EPUB 3 export round-trip, TXT/URL import, 122 modular source plugins & JSON manifest import/export, excluded-mirror guard, AO3 `view_adult`/`navigate`/`view_full_work`/`429`, `AdTrackerBlocker` & per-site shield persistence, multi-category & custom shelf reorder, search APIs, translation/summarization, spoiler-free recap, TTS/voices/sleep timer, sharded storage migration/GC, AES-256-GCM encrypted sync, daily check-in rewards, unlimited batch downloads & cancel, backup safety, 9×9 ranks, 55 badges, `v1.4.0` reader settings/contrast helper, plus end-to-end widget test at `412×915`).
 - **Static analysis:** `flutter analyze --no-fatal-infos` — 0 errors, 0 warnings.
-- **Web build:** `flutter build web --release` succeeded (`67.9s`; JS release bundle verified; upstream `flutter_tts 4.2.5` emits 3 WASM dry-run warnings).
-- **Visual QA:** Verified on mobile (`412×880`) in headless Chrome via Flutter Web with zero `RenderFlex` overflows or app console exceptions across Browser golden/hollow Shield toggle + Shields sheet, Library long-press options sheet, 3-column `Arrange shelf` grid with swap, and multi-select `Add to category` sheet.
+- **Web build:** `flutter build web --release` succeeded (`75.0s`; JS release bundle verified; upstream `flutter_tts 4.2.5` emits 3 WASM dry-run warnings).
+- **Visual QA:** Verified on mobile (`412×880`) in headless Chrome via Flutter Web with zero `RenderFlex` overflows or app console exceptions across Browser golden/hollow Shield toggle + Shields sheet, Library long-press options sheet, 3-column `Arrange shelf` grid with swap, multi-select `Add to category` sheet, Discover directory & `Source Plugins` manager.
 - **CI Installers:** Built on GitHub Actions across `ubuntu-latest`, `windows-latest`, and `macos-latest` (Android APKs/AAB, Windows Setup `.exe`/portable `.zip`, Linux `AppImage`/`.deb`/`.tar.gz`, iOS unsigned `.ipa`, Web `.zip`).

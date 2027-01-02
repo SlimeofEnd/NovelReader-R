@@ -3,9 +3,10 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/novel.dart';
-import 'adapters/fanfic_adapters.dart';
 import 'epub_parser.dart';
 import 'html_utils.dart';
+import 'plugins/builtin_plugins.dart';
+import 'plugins/source_plugin.dart';
 
 class ImportResult {
   const ImportResult({
@@ -1416,31 +1417,35 @@ class DemoSourceAdapter implements NovelSourceAdapter {
 class WebNovelImporter {
   WebNovelImporter({
     List<NovelSourceAdapter>? adapters,
+    SourcePluginRegistry? pluginRegistry,
     http.Client? client,
-  })  : _adapters = adapters ??
-            const [
-              DemoSourceAdapter(),
-              ProjectGutenbergAdapter(),
-              StandardEbooksAdapter(),
-              RoyalRoadAdapter(),
-              OtwArchiveAdapter(),
-              XenForoAdapter(),
-              FanFictionNetAdapter(),
-              EFictionAdapter(),
-              FimFictionAdapter(),
-              WattpadAdapter(),
-              TthFanficAdapter(),
-              QuotevAdapter(),
-              ScribbleHubAdapter(),
-              SyosetuAdapter(),
-              KakuyomuAdapter(),
-              GeneralFanficSitesAdapter(),
-              GenericHtmlSourceAdapter(),
-            ],
+  })  : _customAdapters = adapters,
+        _pluginRegistry = pluginRegistry ?? buildDefaultPluginRegistry(),
         _client = client ?? http.Client();
 
-  final List<NovelSourceAdapter> _adapters;
+  final List<NovelSourceAdapter>? _customAdapters;
+  final SourcePluginRegistry _pluginRegistry;
   final http.Client _client;
+
+  SourcePluginRegistry get pluginRegistry => _pluginRegistry;
+
+  /// Updates enabled/disabled plugin IDs and user-imported JSON plugin manifests.
+  void reloadPlugins({
+    Iterable<String> disabledPluginIds = const [],
+    Iterable<String> customManifestsJson = const [],
+  }) {
+    final fresh = buildDefaultPluginRegistry(
+      disabledPluginIds: disabledPluginIds,
+      customManifestsJson: customManifestsJson,
+    );
+    for (final existing in _pluginRegistry.allPlugins.toList()) {
+      _pluginRegistry.unregister(existing.id);
+    }
+    for (final p in fresh.allPlugins) {
+      _pluginRegistry.register(p);
+    }
+    _pluginRegistry.setDisabledIds(disabledPluginIds);
+  }
 
   static final List<String> documentedSites = const [
     'Royal Road',
@@ -1449,25 +1454,24 @@ class WebNovelImporter {
     'SpaceBattles / Sufficient Velocity / Questionable Questing / AlternateHistory / The Sietch',
     'FanFiction.Net & FictionPress (public HTML; often behind Cloudflare)',
     'eFiction Archives (30+ viewstory.php sites incl. SIYE, Potions & Snitches, WhoFic, Twilighted, EFP)',
-    'FIMFiction',
-    'Wattpad',
-    'Twisting the Hellmouth (tthfanfic.org)',
-    'Quotev',
-    'AsianFanfics, FanFiktion.de, Ficbook, Ficwad, Fanfics.me, Fanfictions.fr, MediaMiner, Spirit Fanfiction, ChiReads, FictionHunt, Fiction.live & more',
-    'Project Gutenberg',
-    'Standard Ebooks',
-    'Internet Archive',
-    'Syosetu (小説家になろう)',
-    'Kakuyomu (カクヨム)',
-    'Wikisource',
-    'LibriVox',
+    'FIMFiction, Wattpad, Twisting the Hellmouth, Quotev & 27+ global fanfic archives',
+    'Baka-Tsuki & Wikisource (MediaWiki plugin)',
+    '43+ WordPress / Madara community translation blogs (Divine Dao Library, Chrysanthemum Garden, Creative Novels, Foxaholic, Light Novel Translations, etc.)',
+    '45+ Novel CMS & MTL portals (BOTI Translation, FanMTL, Free Web Novel, Novel Arrow, NovelBuddy, NovelPing, NovGo, WTR-Lab, LibRead, LNMTL, MVLEMPYR, Novel Fire, NovelCool, etc.)',
+    'Project Gutenberg, Standard Ebooks, Internet Archive, ManyBooks, Global Grey, Public Domain Library, LibriVox, BD eBooks, Cyrisia, Lnori',
+    'Syosetu (小説家になろう) & Kakuyomu (カクヨム)',
   ];
 
   NovelSourceAdapter? _adapterFor(Uri uri) {
-    for (final adapter in _adapters) {
-      if (adapter.canHandle(uri)) return adapter;
+    final custom = _customAdapters;
+    if (custom != null) {
+      for (final adapter in custom) {
+        if (adapter.canHandle(uri)) return adapter;
+      }
+      return null;
     }
-    return null;
+    return _pluginRegistry.findForUri(uri) ??
+        const GenericHtmlSourceAdapter();
   }
 
   /// Synchronously parses already-fetched HTML using the matching site adapter.

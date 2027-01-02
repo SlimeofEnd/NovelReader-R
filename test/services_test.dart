@@ -22,6 +22,8 @@ import 'package:novel_reader_r/services/free_catalog_service.dart';
 import 'package:novel_reader_r/services/gamification_service.dart';
 import 'package:novel_reader_r/services/html_utils.dart';
 import 'package:novel_reader_r/services/novel_search_service.dart';
+import 'package:novel_reader_r/services/plugins/builtin_plugins.dart';
+import 'package:novel_reader_r/services/plugins/source_plugin.dart';
 import 'package:novel_reader_r/services/recap_service.dart';
 import 'package:novel_reader_r/services/sample_data.dart';
 import 'package:novel_reader_r/services/storage_service.dart';
@@ -2016,6 +2018,208 @@ No stars broke through.
       ctrl.setCustomNovelOrder([n2.id, legacy.id]);
       expect(ctrl.novelById(n2.id)!.customOrder, 0);
       expect(ctrl.novelById(legacy.id)!.customOrder, 1);
+      ctrl.dispose();
+    });
+  });
+
+  group('Phase 24: Modular Source Plugin Architecture & Screenshot Sites', () {
+    test('buildDefaultPluginRegistry registers all families and omits excluded pirate/explicit mirrors', () {
+      final reg = buildDefaultPluginRegistry();
+      expect(reg.allPlugins.length, greaterThanOrEqualTo(100));
+
+      for (final fam in [
+        SourcePluginFamily.core,
+        SourcePluginFamily.fanfic,
+        SourcePluginFamily.mediawiki,
+        SourcePluginFamily.wordpress,
+        SourcePluginFamily.novelCms,
+        SourcePluginFamily.publicDomain,
+      ]) {
+        expect(
+          reg.allPlugins.any((p) => p.metadata.family == fam),
+          isTrue,
+          reason: 'Missing plugin family: $fam',
+        );
+      }
+
+      // Representative sites across all 10 screenshots resolve to dedicated plugins.
+      final expectedDomains = <String, String>{
+        'https://www.baka-tsuki.org/project/index.php?title=Test': 'baka-tsuki',
+        'https://www.divinedaolibrary.com/test/': 'divinedaolibrary',
+        'https://www.foxaholic.com/novel/test/': 'foxaholic',
+        'https://freewebnovel.com/novel/test': 'freewebnovel',
+        'https://www.fanmtl.com/novel/test.html': 'fanmtl',
+        'https://wtr-lab.com/en/serie-123/test': 'wtr-lab',
+        'https://novelbuddy.io/novel/test': 'novelbuddy',
+        'https://novgo.net/novel/test': 'novgo',
+        'https://libread.com/novel/test': 'libread',
+        'https://novelfire.net/book/test': 'novelfire',
+        'https://lnmtl.com/novel/test': 'lnmtl',
+        'https://www.mvlempyr.io/novel/test': 'mvlempyr',
+        'https://bdebooks.com/en/books/test': 'bdebooks',
+        'https://cyrisia.com/series/test': 'cyrisia',
+        'https://lnori.com/series/test': 'lnori',
+        'https://www.novelcool.com/novel/test.html': 'novelcool',
+        'https://www.novelhall.com/test/': 'novelhall',
+        'https://panda-translations.com/novel/test': 'panda-translations',
+        'https://archiveofourown.org/works/2080878': 'otw-archive',
+        'https://forums.sufficientvelocity.com/threads/x.1/': 'xenforo',
+      };
+      for (final e in expectedDomains.entries) {
+        final match = reg.findForUri(Uri.parse(e.key));
+        expect(match?.id, e.value, reason: 'URL ${e.key}');
+      }
+
+      // Excluded pirate aggregators / explicit profanity mirror must NOT be bundled.
+      for (final blocked in [
+        'https://novelfull.com/test.html',
+        'https://allnovelfull.net/test.html',
+        'https://allnovel.org/test.html',
+        'https://fucknovelpia.com/test',
+      ]) {
+        expect(reg.findForUri(Uri.parse(blocked)), isNull, reason: blocked);
+      }
+    });
+
+    test('MediaWiki, WordPress/Madara, and Novel CMS plugins parse HTML cleanly', () {
+      final importer = WebNovelImporter();
+
+      // MediaWiki (Baka-Tsuki): strips .toc/.mw-editsection noise.
+      const btHtml = '''
+<html><body>
+  <h1 id="firstHeading">Moonlight Tale</h1>
+  <div class="mw-parser-output">
+    <div class="toc"><ul><li>Contents noise</li></ul></div>
+    <p>Chapter opening paragraph.<span class="mw-editsection">[edit]</span></p>
+    <p>Second clean paragraph.</p>
+  </div>
+</body></html>''';
+      final btParas = importer.parseChapterHtml(
+        btHtml,
+        Uri.parse('https://www.baka-tsuki.org/project/index.php?title=Test:Ch1'),
+      );
+      expect(btParas, ['Chapter opening paragraph.', 'Second clean paragraph.']);
+
+      // Madara WordPress (Foxaholic): reverses newest-first TOC & extracts reading-content.
+      const madaraNovel = '''
+<html><body>
+  <div class="post-title"><h1>Amber Citadel</h1></div>
+  <div class="author-content"><a href="#">L. Lin</a></div>
+  <div class="summary__content"><p>A quiet tale.</p></div>
+  <ul class="main version-chap">
+    <li><a href="https://www.foxaholic.com/novel/amber/ch-2/">Chapter 2</a></li>
+    <li><a href="https://www.foxaholic.com/novel/amber/ch-1/">Chapter 1</a></li>
+  </ul>
+</body></html>''';
+      final mRes = importer.parseHtmlEntry(
+        madaraNovel,
+        Uri.parse('https://www.foxaholic.com/novel/amber/'),
+      );
+      expect(mRes.novel.title, 'Amber Citadel');
+      expect(mRes.novel.author, 'L. Lin');
+      expect(mRes.novel.chapters.first.title, 'Chapter 1');
+      expect(mRes.novel.chapters.last.title, 'Chapter 2');
+
+      // Novel CMS (Free Web Novel): extracts #chr-content cleanly.
+      const fwnCh = '''
+<html><body>
+  <div id="chr-content">
+    <div class="adsbygoogle">ad</div>
+    <p>The lantern flickered over the canal.</p>
+    <p>Footsteps echoed across the bridge.</p>
+  </div>
+</body></html>''';
+      expect(
+        importer.parseChapterHtml(
+          fwnCh,
+          Uri.parse('https://freewebnovel.com/novel/test/chapter-1'),
+        ),
+        [
+          'The lantern flickered over the canal.',
+          'Footsteps echoed across the bridge.',
+        ],
+      );
+
+      // Search URL template from plugin metadata.
+      expect(
+        NovelSearchService.buildSourceSearchUrl(
+          const SourceDirectoryItem(
+            id: 'src-baka-tsuki',
+            name: 'Baka-Tsuki',
+            domain: 'baka-tsuki.org',
+            baseUrl: 'https://www.baka-tsuki.org',
+          ),
+          'Spice and Wolf',
+        ),
+        'https://www.baka-tsuki.org/project/index.php?search=Spice+and+Wolf',
+      );
+    });
+
+    test('AppController supports toggling plugins, importing/removing JSON manifests, and merging new built-in sources on upgrade', () async {
+      final backend = InMemoryStorageBackend();
+      final legacyBackup = AppBackup(
+        exportedAt: DateTime(2026, 1, 1),
+        scope: BackupScope.full,
+        novels: const [],
+        categories: SampleData.categories(),
+        highlights: const [],
+        bookmarks: const [],
+        chapterNotes: const [],
+        termRules: const [],
+        glossary: const [],
+        vocab: const [],
+        sources: const [
+          SourceDirectoryItem(
+            id: 'src-my-custom',
+            name: 'My Blog',
+            domain: 'myblog.example',
+            baseUrl: 'https://myblog.example',
+            isFavorite: true,
+            isCustom: true,
+          ),
+        ],
+        activity: const ReadingActivity(),
+      );
+      await StorageService(backend: backend).saveState(legacyBackup.toJson());
+
+      final ctrl = AppController(storage: StorageService(backend: backend));
+      await ctrl.init();
+      // Preserves existing custom source AND adds new built-in plugin sources.
+      expect(ctrl.sources.any((s) => s.id == 'src-my-custom' && s.isFavorite), isTrue);
+      expect(ctrl.sources.any((s) => s.domain == 'baka-tsuki.org'), isTrue);
+      expect(ctrl.sources.any((s) => s.domain == 'freewebnovel.com'), isTrue);
+
+      // Toggle plugin off and back on.
+      ctrl.togglePlugin('baka-tsuki', false);
+      expect(ctrl.pluginRegistry.isEnabled('baka-tsuki'), isFalse);
+      expect(
+        ctrl.pluginRegistry.findForUri(Uri.parse('https://www.baka-tsuki.org/a')),
+        isNull,
+      );
+      ctrl.togglePlugin('baka-tsuki', true);
+      expect(ctrl.pluginRegistry.isEnabled('baka-tsuki'), isTrue);
+
+      // Import custom JSON declarative plugin manifest & verify extraction + removal.
+      final manifest = jsonEncode({
+        'id': 'my-press',
+        'name': 'My Press',
+        'domains': ['mypress.example'],
+        'profile': {
+          'chapterBodyPatterns': [r'''<div[^>]+class=["']story-copy["'][^>]*>'''],
+        },
+      });
+      final installed = ctrl.importCustomPluginJson(manifest);
+      expect(installed.id, 'my-press');
+      expect(ctrl.sources.any((s) => s.id == 'src-my-press'), isTrue);
+      final parsed = ctrl.webImporter.parseChapterHtml(
+        '<div class="story-copy"><p>Custom plugin body.</p></div>',
+        Uri.parse('https://mypress.example/ch/1'),
+      );
+      expect(parsed, ['Custom plugin body.']);
+
+      ctrl.removeCustomPlugin('my-press');
+      expect(ctrl.pluginRegistry.findById('my-press'), isNull);
+      expect(ctrl.sources.any((s) => s.id == 'src-my-press'), isFalse);
       ctrl.dispose();
     });
   });

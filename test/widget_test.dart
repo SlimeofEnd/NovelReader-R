@@ -36,10 +36,21 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Discover'));
     await tester.pumpAndSettle();
     expect(find.text('Discover'), findsWidgets);
+    expect(find.text('Plugins'), findsOneWidget);
     expect(find.text('Top picks'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Royal Road'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Royal Road'), findsOneWidget);
 
     // Tap Offline Demo Feed -> opens InAppBrowserScreen -> select book -> Add Novel sheet -> Library
+    await tester.scrollUntilVisible(
+      find.text('Offline Demo Feed'),
+      -120,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('Offline Demo Feed'));
     await tester.pumpAndSettle();
     expect(find.text('Featured Fiction'), findsOneWidget);

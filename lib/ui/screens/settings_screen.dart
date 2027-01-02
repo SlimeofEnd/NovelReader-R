@@ -12,6 +12,7 @@ import 'achievements_screen.dart';
 import 'background_sound_screen.dart';
 import 'faq_screen.dart';
 import 'history_screen.dart';
+import 'plugins_screen.dart';
 import 'reader_settings_screen.dart';
 import 'settings_subscreens.dart';
 import 'sync_screen.dart';
@@ -805,6 +806,18 @@ class SettingsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 18),
             _sectionHeader('COMMUNITY & EXTENSIONS', palette),
+            _row(
+              icon: Icons.public_rounded,
+              title: 'Source Plugins',
+              subtitle:
+                  '${controller.pluginRegistry.allPlugins.length} modular site plugins · import custom JSON',
+              palette: palette,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => PluginsScreen(controller: controller),
+                ),
+              ),
+            ),
             _row(
               icon: Icons.extension_outlined,
               title: 'Capability & Adapter Hub',

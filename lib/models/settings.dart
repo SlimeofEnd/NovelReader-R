@@ -203,6 +203,8 @@ class ReaderSettings {
     this.translationMode = 'translate',
     this.adBlockEnabled = true,
     this.adBlockDisabledHosts = const [],
+    this.disabledPluginIds = const [],
+    this.customPluginManifests = const [],
   });
 
   final ReaderThemePreset themePreset;
@@ -319,6 +321,8 @@ class ReaderSettings {
   final String translationMode;
   final bool adBlockEnabled;
   final List<String> adBlockDisabledHosts;
+  final List<String> disabledPluginIds;
+  final List<String> customPluginManifests;
 
   /// Returns true when the browser ad & tracker shield is active for [rawHostOrUrl].
   bool isShieldUpForHost(String rawHostOrUrl) {
@@ -451,6 +455,8 @@ class ReaderSettings {
     String? translationMode,
     bool? adBlockEnabled,
     List<String>? adBlockDisabledHosts,
+    List<String>? disabledPluginIds,
+    List<String>? customPluginManifests,
   }) {
     final nextTabs = visibleTabs ?? this.visibleTabs;
     final clampedTabs = nextTabs.length < 4
@@ -603,6 +609,9 @@ class ReaderSettings {
       adBlockEnabled: adBlockEnabled ?? this.adBlockEnabled,
       adBlockDisabledHosts:
           adBlockDisabledHosts ?? this.adBlockDisabledHosts,
+      disabledPluginIds: disabledPluginIds ?? this.disabledPluginIds,
+      customPluginManifests:
+          customPluginManifests ?? this.customPluginManifests,
     );
   }
 
@@ -721,6 +730,8 @@ class ReaderSettings {
         'translationMode': translationMode,
         'adBlockEnabled': adBlockEnabled,
         'adBlockDisabledHosts': adBlockDisabledHosts,
+        'disabledPluginIds': disabledPluginIds,
+        'customPluginManifests': customPluginManifests,
       };
 
   factory ReaderSettings.fromJson(Map<String, dynamic> json) {
@@ -905,6 +916,14 @@ class ReaderSettings {
       translationMode: json['translationMode'] as String? ?? 'translate',
       adBlockEnabled: json['adBlockEnabled'] as bool? ?? true,
       adBlockDisabledHosts: (json['adBlockDisabledHosts'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const [],
+      disabledPluginIds: (json['disabledPluginIds'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const [],
+      customPluginManifests: (json['customPluginManifests'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
           const [],

@@ -29,7 +29,14 @@ lib/
     storage_service.dart       # StorageBackend (IO / Web / Memory) + atomic JSON store
     epub_parser.dart           # Pure-Dart EPUB (ZIP + OPF/NCX/NAV/XHTML) parser
     txt_parser.dart            # Chapter-splitting plain-text importer
-    web_novel_importer.dart    # SourceAdapter registry + HTML readability extractor
+    web_novel_importer.dart    # WebNovelImporter delegating to SourcePluginRegistry
+    plugins/                   # Modular SourcePlugin framework + 122 built-in site plugins
+      source_plugin.dart       # SourcePlugin, SourcePluginRegistry, DeclarativeHtmlPlugin (JSON manifests)
+      builtin_plugins.dart     # Default registry assembly & custom manifest loader
+      sites/                   # Engine-family modules (core, mediawiki, wordpress, novel_cms, epub_media)
+    adapters/                  # Specialized fanfic parsers (OTW/AO3, XenForo, eFiction, FFN, Wattpad, etc.)
+    ad_tracker_blocker.dart    # Pure-Dart ad/tracker domain & cosmetic JS blocker for InAppBrowserScreen
+    epub_exporter.dart         # Pure-Dart EPUB 3 archive exporter (Save as EPUB)
     term_replacer.dart         # Ordered find/replace engine + .txt import/export
     dictionary_service.dart    # Offline starter lexicon + optional Free Dictionary API adapter
     translation_service.dart   # Pluggable BYOK translation providers + bilingual builder + glossary
@@ -39,7 +46,7 @@ lib/
     backup_service.dart        # Versioned backup export/import preserving books-only / novels-only safety
     gamification_service.dart  # 9x9 Rank XP system, 55 achievements evaluator, streaks, Year in Reading
     extension_adapters.dart    # Clean interfaces for OPDS/Calibre/Komga/Gutenberg, Comics, Audiobooks, Sync
-    sample_data.dart           # Original public-domain-style starter novels & dictionary entries
+    sample_data.dart           # Directory delegation to buildDefaultSourceDirectory() + legacy sample IDs
   state/
     app_controller.dart        # Central ChangeNotifier orchestrating persistence, library, reader, audio, stats
   theme/
@@ -47,14 +54,17 @@ lib/
   ui/
     home_shell.dart            # Customizable floating bottom tab bar (4–6 tabs) + Resume pill
     screens/
-      library_screen.dart      # Unified shelf, chips, series stack, search, sort, multi-select, Pick for me, Lamp
+      library_screen.dart      # Unified shelf, long-press options sheet, 3-col Arrange grid, Lamp rewards
+      discover_screen.dart     # 122-plugin directory, Top picks, search, Plugins button
+      plugins_screen.dart      # Source Plugins manager (family chips, toggles, custom JSON import)
+      in_app_browser_screen.dart # Embedded WebView + golden/hollow Ad & Tracker Shield toggle
       novel_detail_screen.dart # Cover, metadata edit, 100-ch groups, terms, recap, notebook, translation
       reader_screen.dart       # Scroll/Slide/Curl/Dual-page, RSVP Speed Read, RTL, search, selection actions
       listening_screen.dart    # Cover-tinted full TTS player, voices, sleep timer, ambient mixer
       notebook_vocab_screen.dart # Highlights/notes/bookmarks + Flashcards swipe + quiz mini-game
       stats_screen.dart        # Daily goal, streak, 9x9 ranks, 55 badges, history, Year in Reading card
-      settings_screen.dart     # Themes, accent, tab bar, backup/restore, adapters, hidden categories
-    widgets/                   # Reusable cards, cover generator, sheets, dialogs
+      settings_screen.dart     # Themes, accent, tab bar, backup/restore, Source Plugins, adapters
+    widgets/                   # Reusable cards, cover generator, CategoryPickerSheet, sheets, dialogs
 ```
 
 ## Standard Feature Workflow (Implement → Verify → Record)
