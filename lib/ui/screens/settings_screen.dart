@@ -846,7 +846,7 @@ class SettingsScreen extends StatelessWidget {
               palette: palette,
               onTap: () {
                 final summary =
-                    'NovelReader-R 1.5.0 · titles=${controller.activeNovels.length} · theme=${s.themePreset.name} · mode=${s.readingMode.name} · tex=${s.readerBackgroundTexture}';
+                    'NovelReader-R 1.5.1 · titles=${controller.activeNovels.length} · theme=${s.themePreset.name} · mode=${s.readingMode.name} · tex=${s.readerBackgroundTexture}';
                 Clipboard.setData(ClipboardData(text: summary));
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Diagnostic summary copied to clipboard.')),
@@ -860,13 +860,11 @@ class SettingsScreen extends StatelessWidget {
               palette: palette,
               onTap: () => _showInfoDialog(
                 context,
-                'What\'s New · v1.5.0 (Clean-Room)',
-                '• Real cross-platform Text-to-Speech (flutter_tts) on Android, iOS (background playback audio session), macOS, Windows, and Web SpeechSynthesis, with live Device voices selection (Linux falls back to simulation).\n'
-                    '• Unlimited offline batch chapter downloads (removed 25-chapter UI cap) with live Cancel control and updated More Menu / Download labels.\n'
-                    '• Per-novel sharded offline storage (novelreader_r_meta_v2 + per-novel shards) with automatic migration from legacy single-key saves and orphan shard cleanup.\n'
-                    '• Account-free encrypted cross-device sync (AES-256-GCM + PBKDF2-HMAC-SHA256) via clipboard bundle transfer or optional self-hosted HTTPS/LAN PUT/GET endpoints.\n'
-                    '• Free escalating 7-day daily check-in reward sheet on the Library Reading Lamp (+20 to +150 XP), built-in Vocabulary quiz mini-game, and Discover POPULAR GENRES chips.\n'
-                    '• Zero "Pro" feature locks, ads, coins, or mandatory sign-up.',
+                'What\'s New · v1.5.1 (Clean-Room)',
+                '• Fixed nested-<div> chapter drop bug in HtmlUtils plus script-tag safety, inline punctuation spacing, query-param TOCs (?chapter=), and WebView hydration content checks.\n'
+                    '• Added clean-room adapters covering active general-audience FanFicFare-supported sites: OTW-Archive clones (AO3, SquidgeWorld, Ad Astra, CFA, Superlove), XenForo threadmarks (SpaceBattles, Sufficient Velocity, QQ, AlternateHistory, The Sietch w/ #post isolation), 33+ eFiction archives, FanFiction.Net/FictionPress, FIMFiction, Wattpad, TTH, Quotev, and 27 table-driven sites.\n'
+                    '• Compact expandable Library scope switcher pill that smoothly elongates on tap.\n'
+                    '• Native Free classics (Project Gutenberg / Gutendex), Free audiobooks (LibriVox / Internet Archive), Free comics (Pepper&Carrot CC BY 4.0 + vertical ComicReaderScreen), Free comic sites sheet, Browse the web row, and in-app opening for all 6 public-domain libraries.',
               ),
             ),
             _row(
@@ -896,7 +894,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Version 1.5.0 · Clean-Room Edition',
+                    'Version 1.5.1 · Clean-Room Edition',
                     style: TextStyle(
                       fontFamily: 'monospace',
                       fontSize: 11.5,
