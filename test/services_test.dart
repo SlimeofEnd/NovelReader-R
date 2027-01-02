@@ -2223,4 +2223,180 @@ No stars broke through.
       ctrl.dispose();
     });
   });
+
+  group('Phase 25: Additional EN P–X, ZH (19), and JA (5 New) Plugins', () {
+    test('registers 184 built-in plugins with unique IDs and excludes readnovelfull.com', () {
+      final reg = buildDefaultPluginRegistry();
+      expect(reg.allPlugins.length, 184);
+
+      final ids = reg.allPlugins.map((p) => p.id).toList();
+      expect(ids.toSet().length, ids.length, reason: 'Duplicate plugin ID found');
+
+      // Language counts match screenshot totals.
+      final zhCount =
+          reg.allPlugins.where((p) => p.metadata.language == 'zh').length;
+      final jaCount =
+          reg.allPlugins.where((p) => p.metadata.language == 'ja').length;
+      expect(zhCount, 19);
+      expect(jaCount, 7); // 2 existing (Syosetu, Kakuyomu) + 5 new
+
+      // Representative routing across EN P–X, ZH, and JA domains.
+      final expectedDomains = <String, String>{
+        'https://penguin-squad.com/novel/test': 'penguin-squad',
+        'https://ranobes.net/novels/123-test.html': 'ranobes',
+        'https://ranobes.top/novels/123-test.html': 'ranobes-top',
+        'https://readnovel.eu/book/test': 'readnovel-eu',
+        'https://secondlifetranslations.com/novel/test/': 'secondlifetranslations',
+        'https://skydemonorder.com/projects/test': 'skydemonorder',
+        'https://sonicmtl.com/novel/test/': 'sonicmtl',
+        'https://translation.harish.id/novel/test': 'translation-harish-id',
+        'https://vagabondstoryteller.blogspot.com/2026/01/ch1.html': 'vagabondstoryteller',
+        'https://woopread.com/series/test/': 'woopread',
+        'https://wordrain69.com/manga/test/': 'wordrain69',
+        'https://wuxia.city/book/test': 'wuxia-city',
+        'https://wuxia.click/novel/test': 'wuxia-click',
+        'https://wuxiaspot.com/novel/test.html': 'wuxiaspot',
+        'https://xnovel.me/novel/test': 'xnovel',
+        'https://www.69shuba.com/book/12345.htm': '69shuba',
+        'https://8book.com/novelbooks/12345/': '8book',
+        'https://biquge.tw/book/12345/': 'biquge-tw',
+        'https://www.hetushu.com/book/123/index.html': 'hetushu',
+        'https://ixdzs.hk/read/123/': 'ixdzs-hk',
+        'https://m.wfxs.tw/xs-123/': 'wfxs-tw',
+        'https://n.novelia.cc/novel/syosetu/n1234': 'novelia-cc',
+        'https://www.qidian.com/book/1001/': 'qidian',
+        'https://read.qq.com/book-detail/1001': 'read-qq',
+        'https://wap.faloo.com/12345.html': 'faloo',
+        'https://www.wenku8.net/novel/1/123/index.htm': 'wenku8',
+        'https://www.zhenhunxiaoshuo.com/123.html': 'zhenhunxiaoshuo',
+        'https://www.akatsuki-novels.com/stories/index/novel_id~1': 'akatsuki-novels',
+        'https://www.alphapolis.co.jp/novel/1/2': 'alphapolis',
+        'https://dengekibunko.jp/product/test': 'dengekibunko',
+        'https://novelup.plus/story/123': 'novelup-plus',
+        'https://syosetu.org/novel/123/': 'hameln',
+      };
+      for (final e in expectedDomains.entries) {
+        final match = reg.findForUri(Uri.parse(e.key));
+        expect(match?.id, e.value, reason: 'URL ${e.key}');
+      }
+
+      // Commercial platforms explicitly carry public-preview status notes.
+      for (final id in ['qidian', 'read-qq', 'faloo', 'dengekibunko']) {
+        final note = reg.findById(id)?.metadata.statusNote ?? '';
+        expect(note.toLowerCase(), contains('public'), reason: id);
+      }
+
+      // readnovelfull.com pirate-mirror clone must NOT be bundled.
+      expect(
+        reg.findForUri(Uri.parse('https://readnovelfull.com/test.html')),
+        isNull,
+      );
+      // Syosetu.org (Hameln) must stay distinct from Syosetu.com (Narou).
+      expect(
+        reg.findForUri(Uri.parse('https://ncode.syosetu.com/n1234ab/'))?.id,
+        'syosetu',
+      );
+    });
+
+    test('Blogspot .post-body, Chinese #chaptercontent/.txtnav, and Japanese #honbun/.p-novel__body parse cleanly', () {
+      final importer = WebNovelImporter();
+
+      // Blogspot / Blogger (Vagabond Storyteller)
+      const blogHtml = '''
+<html><body>
+  <h3 class="post-title">Chapter 1: Lantern Road</h3>
+  <div class="post-body entry-content-none">
+    <p>Morning mist clung to the cobblestones.</p>
+    <p>The courier tightened his satchel strap.</p>
+  </div>
+</body></html>''';
+      final blogParsed = importer.parseChapterHtml(
+        blogHtml,
+        Uri.parse('https://vagabondstoryteller.blogspot.com/2026/01/ch1.html'),
+      );
+      expect(blogParsed, [
+        'Morning mist clung to the cobblestones.',
+        'The courier tightened his satchel strap.',
+      ]);
+
+      // Blogspot search URL template
+      expect(
+        NovelSearchService.buildSourceSearchUrl(
+          const SourceDirectoryItem(
+            id: 'src-vagabondstoryteller',
+            name: 'Vagabond Storyteller',
+            domain: 'vagabondstoryteller.blogspot.com',
+            baseUrl: 'https://vagabondstoryteller.blogspot.com',
+          ),
+          'lantern road',
+        ),
+        'https://vagabondstoryteller.blogspot.com/search?q=lantern+road',
+      );
+
+      // Chinese .txtnav (69shuba style) & #chaptercontent (biquge style)
+      const zhTxtNav = '''
+<html><body>
+  <div class="txtnav">
+    <div class="txtinfo">2026-01-01 作者：林风</div>
+    <p>山雨欲来，灯火摇曳。</p>
+    <p>少年推开木门，望向远处的石桥。</p>
+    <div class="bottom-ad"><div class="adsbygoogle">ad</div></div>
+  </div>
+</body></html>''';
+      expect(
+        importer.parseChapterHtml(
+          zhTxtNav,
+          Uri.parse('https://www.69shuba.com/txt/12345/1.htm'),
+        ),
+        ['山雨欲来，灯火摇曳。', '少年推开木门，望向远处的石桥。'],
+      );
+
+      const zhChapterContent = '''
+<html><body>
+  <div id="chaptercontent">
+    <p>晨雾笼罩着青石板路。</p>
+    <p>信使系紧了肩上的布囊。</p>
+  </div>
+</body></html>''';
+      expect(
+        importer.parseChapterHtml(
+          zhChapterContent,
+          Uri.parse('https://biquge.tw/book/12345/1.html'),
+        ),
+        ['晨雾笼罩着青石板路。', '信使系紧了肩上的布囊。'],
+      );
+
+      // Japanese #honbun (Hameln style) & .p-novel__body (NovelUp+ / modern JP style)
+      const jaHonbun = '''
+<html><body>
+  <div id="honbun">
+    <p>朝の霧が石畳を包んでいた。</p>
+    <p>旅人は静かにランタンを灯した。</p>
+  </div>
+</body></html>''';
+      expect(
+        importer.parseChapterHtml(
+          jaHonbun,
+          Uri.parse('https://syosetu.org/novel/123/1.html'),
+        ),
+        ['朝の霧が石畳を包んでいた。', '旅人は静かにランタンを灯した。'],
+      );
+
+      const jaNovelBody = '''
+<html><body>
+  <div class="p-novel__body">
+    <div class="novel_bn"><a href="#">次へ</a></div>
+    <p>港の鐘が遠くで鳴った。</p>
+    <p>潮風が頬を撫でていく。</p>
+  </div>
+</body></html>''';
+      expect(
+        importer.parseChapterHtml(
+          jaNovelBody,
+          Uri.parse('https://novelup.plus/story/123/456'),
+        ),
+        ['港の鐘が遠くで鳴った。', '潮風が頬を撫でていく。'],
+      );
+    });
+  });
 }

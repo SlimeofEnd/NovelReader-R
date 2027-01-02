@@ -1,8 +1,10 @@
 import 'dart:convert';
 
 import '../../models/source_item.dart';
+import 'sites/chinese_novel_plugins.dart';
 import 'sites/core_site_plugins.dart';
 import 'sites/epub_and_media_plugins.dart';
+import 'sites/japanese_novel_plugins.dart';
 import 'sites/mediawiki_plugin.dart';
 import 'sites/novel_reader_engine_plugins.dart';
 import 'sites/wordpress_novel_plugins.dart';
@@ -13,12 +15,15 @@ import 'source_plugin.dart';
 ///
 /// Order matters: specialized parsers ([CoreSitePlugins], [MediaWikiPlugins])
 /// match before template-based [WordPressNovelPlugins],
-/// [NovelReaderEnginePlugins], and [EpubAndMediaPlugins].
+/// [NovelReaderEnginePlugins], [ChineseNovelPlugins], [JapaneseNovelPlugins],
+/// and [EpubAndMediaPlugins].
 List<SourcePlugin> buildBuiltinSourcePlugins() => [
       ...CoreSitePlugins.all,
       ...MediaWikiPlugins.all,
       ...WordPressNovelPlugins.all,
       ...NovelReaderEnginePlugins.all,
+      ...ChineseNovelPlugins.all,
+      ...JapaneseNovelPlugins.all,
       ...EpubAndMediaPlugins.all,
     ];
 

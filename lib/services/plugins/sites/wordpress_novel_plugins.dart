@@ -55,6 +55,7 @@ class WordPressNovelPlugins {
     titlePatterns: [
       r'''<h1[^>]+class=["'][^"']*\bentry-title\b[^"']*["'][^>]*>''',
       r'''<h1[^>]+class=["'][^"']*\bpost-title\b[^"']*["'][^>]*>''',
+      r'''<h3[^>]+class=["'][^"']*\bpost-title\b[^"']*["'][^>]*>''',
       r'''<h1[^>]*>''',
     ],
     authorPatterns: [
@@ -73,11 +74,13 @@ class WordPressNovelPlugins {
     tocContainerPatterns: [
       r'''<div[^>]+class=["'][^"']*\bchapter-list\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bentry-content\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bpost-body\b[^"']*["'][^>]*>''',
       r'''<article\b[^>]*>''',
     ],
     chapterBodyPatterns: [
       r'''<div[^>]+class=["'][^"']*\bchapter-content\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bentry-content\b[^"']*["'][^>]*>''',
+      r'''<div[^>]+class=["'][^"']*\bpost-body\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\bpost-content\b[^"']*["'][^>]*>''',
       r'''<div[^>]+class=["'][^"']*\btext-content\b[^"']*["'][^>]*>''',
       r'''<article\b[^>]*>''',
@@ -101,6 +104,7 @@ class WordPressNovelPlugins {
     String? letter,
     bool madara = false,
     String? baseUrl,
+    String? searchUrlTemplate,
     String? note,
   }) =>
       DeclarativeHtmlPlugin(
@@ -114,8 +118,8 @@ class WordPressNovelPlugins {
           iconLetter: letter,
           description: madara
               ? 'Madara / LightNovel-WP translation portal plugin.'
-              : 'WordPress translation blog plugin.',
-          searchUrlTemplate: 'https://$domain/?s={query}',
+              : 'WordPress / blog translation plugin.',
+          searchUrlTemplate: searchUrlTemplate ?? 'https://$domain/?s={query}',
           statusNote: note,
         ),
         profile: madara ? _madaraProfile : _wpBlogProfile,
@@ -165,5 +169,35 @@ class WordPressNovelPlugins {
     _wp(id: 'novelsworld', name: 'Novels World', domain: 'novelsworld.org', color: 0xFFC2641E),
     _wp(id: 'novelvibes', name: 'NovelVibes', domain: 'novelvibes.com', color: 0xFF5B3766),
     _wp(id: 'panda-translations', name: 'Panda Translations', domain: 'panda-translations.com', color: 0xFF5F533D),
+    _wp(id: 'penguin-squad', name: 'Penguin Squad', domain: 'penguin-squad.com', color: 0xFF2B3A4E),
+    _wp(id: 'rainbow-reads', name: "Rainbow Mushroom's Reads", domain: 'rainbow-reads.com', color: 0xFF7B4397),
+    _wp(id: 'randomtranslator', name: 'Random Translator', domain: 'randomtranslator.com', color: 0xFF4A5568),
+    _wp(id: 'razure', name: 'Razure', domain: 'razure.org', color: 0xFF1F4E79),
+    _wp(id: 'roliascan', name: 'RoliaScan', domain: 'roliascan.com', color: 0xFF3E2C5E, madara: true),
+    _wp(id: 'scrollerspub', name: 'Scrollers Pub', domain: 'scrollerspub.com', color: 0xFF6B4226),
+    _wp(id: 'secondlifetranslations', name: 'Second Life Translations', domain: 'secondlifetranslations.com', color: 0xFF2C6E73),
+    _wp(id: 'shmtranslations', name: 'SHMTranslations', domain: 'shmtranslations.com', color: 0xFF4D3F31),
+    _wp(id: 'shynovels', name: 'Shy Novels', domain: 'shynovels.com', color: 0xFF8E5A7B),
+    _wp(id: 'skydemonorder', name: 'Sky Demon Order', domain: 'skydemonorder.com', color: 0xFF2B2D42, madara: true),
+    _wp(id: 'soafp', name: 'SOAFP', domain: 'soafp.com', color: 0xFF364968),
+    _wp(id: 'storyseedling', name: 'Story Seedling', domain: 'storyseedling.com', color: 0xFF3B6B35),
+    _wp(id: 'tapon', name: 'Tapon', domain: 'tapon.com', color: 0xFF5D4632),
+    _wp(id: 'teanovel', name: 'TeaNovel', domain: 'teanovel.com', color: 0xFF4F5D2F),
+    _wp(id: 'transcendentaltls', name: 'Transcendental Translations', domain: 'transcendentaltls.com', color: 0xFF4C2A69),
+    _wp(id: 'translation-harish-id', name: 'Harish Web Novel Translation', domain: 'translation.harish.id', color: 0xFF2D5A4B),
+    _wp(
+      id: 'vagabondstoryteller',
+      name: 'Vagabond Storyteller',
+      domain: 'vagabondstoryteller.blogspot.com',
+      color: 0xFF8C5327,
+      searchUrlTemplate: 'https://vagabondstoryteller.blogspot.com/search?q={query}',
+      note: 'Hosted on Blogger / Blogspot; uses .post-body extraction.',
+    ),
+    _wp(id: 'velicresrealm', name: 'Velicres Realm', domain: 'velicresrealm.com', color: 0xFF53288C),
+    _wp(id: 'wetriedtls', name: 'We Tried TLS', domain: 'wetriedtls.com', color: 0xFF1F3A5F),
+    _wp(id: 'woopread', name: 'WoopRead', domain: 'woopread.com', color: 0xFF22577A, madara: true),
+    _wp(id: 'wordrain69', name: 'WordRain', domain: 'wordrain69.com', color: 0xFF5B3766, madara: true),
+    _wp(id: 'wordstotellfeelingstoshow', name: 'Words To Tell Feelings To Show', domain: 'wordstotellfeelingstoshow.com', color: 0xFF9C5E74),
+    _wp(id: 'xoxonovels', name: 'XOXO Novels', domain: 'xoxonovels.com', color: 0xFFB85D79),
   ];
 }

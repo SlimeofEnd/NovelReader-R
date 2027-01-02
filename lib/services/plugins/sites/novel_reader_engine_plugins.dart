@@ -4,7 +4,7 @@ import '../source_plugin.dart';
 /// and machine-translation libraries shown in the user's screenshots.
 ///
 /// Deliberately excludes known pirate-mirror clones (`novelfull`, `allnovelfull`,
-/// `allnovel`) and explicitly named NSFW/profanity mirror domains.
+/// `allnovel`, `readnovelfull`) and explicitly named NSFW/profanity mirror domains.
 /// Sites that sit behind Cloudflare return an honest error or can be opened
 /// inside the in-app WebView browser; anti-bot gates are never bypassed.
 class NovelReaderEnginePlugins {
@@ -187,5 +187,34 @@ class NovelReaderEnginePlugins {
     _cms(id: 'novelrare', name: 'NovelRare', domain: 'novelrare.com', color: 0xFF662444),
     _cms(id: 'novelroll', name: 'NovelRoll', domain: 'novelroll.com', color: 0xFF2B2D35),
     _cms(id: 'novelverse', name: 'NovelVerse', domain: 'novelverse.online', color: 0xFF2A2E35),
+
+    // Additional English P–X portals (readnovelfull.com intentionally excluded)
+    _cms(
+      id: 'ranobes',
+      name: 'Ranobes',
+      domain: 'ranobes.net',
+      color: 0xFF2B4E73,
+      note: 'Often Cloudflare-gated; browse in-app if direct fetch is blocked.',
+    ),
+    _cms(
+      id: 'ranobes-top',
+      name: 'Ranobes (Top)',
+      domain: 'ranobes.top',
+      color: 0xFF1F3D5C,
+      note: 'Mirror domain for Ranobes; browse in-app if Cloudflare-gated.',
+    ),
+    _cms(id: 'readnovel-eu', name: 'ReadNovel EU', domain: 'readnovel.eu', color: 0xFF3E4C59),
+    _cms(id: 'readonlinefreebook', name: 'ReadOnlineFreeBook', domain: 'readonlinefreebook.com', color: 0xFF5D4632),
+    _cms(id: 'readrealms', name: 'NovelRealms', domain: 'readrealms.com', color: 0xFF4B3880),
+    _cms(id: 'skynovelvault', name: 'SkyNovel Vault', domain: 'skynovelvault.com', color: 0xFF1E5AA8),
+    _cms(id: 'sonicmtl', name: 'SonicMTL', domain: 'sonicmtl.com', color: 0xFF28536B, mtl: true),
+    _cms(id: 'thenovel', name: 'TheNovel', domain: 'thenovel.net', color: 0xFF334155),
+    _cms(id: 'universalnovel', name: 'Universal Novel', domain: 'universalnovel.com', color: 0xFF2A5A46),
+    _cms(id: 'willothewisp', name: "Will o' the Wisp", domain: 'willothewisp.to', color: 0xFF4A3F5C),
+    _cms(id: 'wuxia-city', name: 'Wuxia City', domain: 'wuxia.city', color: 0xFF6B3F22),
+    _cms(id: 'wuxia-click', name: 'WuxiaClick', domain: 'wuxia.click', color: 0xFF8C2D23),
+    _cms(id: 'wuxiaspot', name: 'WuxiaSpot', domain: 'wuxiaspot.com', color: 0xFF3D3428),
+    _cms(id: 'wuxiatranslate', name: 'WuxiaTranslate', domain: 'wuxiatranslate.com', color: 0xFF5C3A21),
+    _cms(id: 'xnovel', name: 'Xnovel', domain: 'xnovel.me', color: 0xFF2D333B),
   ];
 }
