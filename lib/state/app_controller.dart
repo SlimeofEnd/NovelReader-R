@@ -463,13 +463,80 @@ class AppController extends ChangeNotifier {
     _commit();
   }
 
+  /// Persists an explicit ordered list of active novel IDs in a single commit.
+  void setCustomNovelOrder(List<String> orderedIds) {
+    final orderMap = <String, int>{
+      for (var i = 0; i < orderedIds.length; i++) orderedIds[i]: i,
+    };
+    _novels = _novels
+        .map(
+          (n) => orderMap.containsKey(n.id)
+              ? n.copyWith(customOrder: orderMap[n.id]!)
+              : n,
+        )
+        .toList();
+    _commit();
+  }
+
+  /// Toggles the browser ad/tracker shield for a specific hostname.
+  bool toggleShieldForHost(String rawHostOrUrl) {
+    final uri = rawHostOrUrl.contains('://')
+        ? Uri.tryParse(rawHostOrUrl.trim())
+        : Uri.tryParse('https://${rawHostOrUrl.trim()}');
+    final host = (uri?.host ?? rawHostOrUrl.trim())
+        .toLowerCase()
+        .replaceFirst(RegExp(r'^www\.'), '');
+    if (host.isEmpty) {
+      final next = !_settings.adBlockEnabled;
+      _settings = _settings.copyWith(adBlockEnabled: next);
+      _commit();
+      return next;
+    }
+    final disabled = _settings.adBlockDisabledHosts
+        .map((h) => h.toLowerCase().replaceFirst(RegExp(r'^www\.'), ''))
+        .toSet();
+    final isCurrentlyUp = _settings.isShieldUpForHost(host);
+    if (isCurrentlyUp) {
+      disabled.add(host);
+      _settings = _settings.copyWith(
+        adBlockDisabledHosts: disabled.toList()..sort(),
+      );
+      _commit();
+      return false;
+    } else {
+      disabled.remove(host);
+      _settings = _settings.copyWith(
+        adBlockEnabled: true,
+        adBlockDisabledHosts: disabled.toList()..sort(),
+      );
+      _commit();
+      return true;
+    }
+  }
+
   void assignCategory(Iterable<String> novelIds, String? categoryId) {
     final set = novelIds.toSet();
     _novels = _novels.map((n) {
       if (!set.contains(n.id)) return n;
       return categoryId == null
-          ? n.copyWith(clearCategoryId: true)
-          : n.copyWith(categoryId: categoryId);
+          ? n.copyWith(clearCategoryId: true, categoryIds: const [])
+          : n.copyWith(categoryId: categoryId, categoryIds: [categoryId]);
+    }).toList();
+    _commit();
+  }
+
+  /// Assigns multiple category IDs at once (matching the multi-select sheet).
+  void updateNovelCategories(
+    Iterable<String> novelIds,
+    List<String> categoryIds,
+  ) {
+    final set = novelIds.toSet();
+    final clean = categoryIds.where((id) => id.isNotEmpty).toSet().toList();
+    _novels = _novels.map((n) {
+      if (!set.contains(n.id)) return n;
+      return clean.isEmpty
+          ? n.copyWith(clearCategoryId: true, categoryIds: const [])
+          : n.copyWith(categoryId: clean.first, categoryIds: clean);
     }).toList();
     _commit();
   }
@@ -495,10 +562,14 @@ class AppController extends ChangeNotifier {
 
   void deleteCategory(String categoryId) {
     _categories = _categories.where((c) => c.id != categoryId).toList();
-    _novels = _novels
-        .map((n) =>
-            n.categoryId == categoryId ? n.copyWith(clearCategoryId: true) : n)
-        .toList();
+    _novels = _novels.map((n) {
+      if (!n.isInCategory(categoryId)) return n;
+      final remaining =
+          n.effectiveCategoryIds.where((id) => id != categoryId).toList();
+      return remaining.isEmpty
+          ? n.copyWith(clearCategoryId: true, categoryIds: const [])
+          : n.copyWith(categoryId: remaining.first, categoryIds: remaining);
+    }).toList();
     if (_settings.startupCategoryId == categoryId) {
       _settings = _settings.copyWith(clearStartupCategory: true);
     }
@@ -698,6 +769,11 @@ class AppController extends ChangeNotifier {
       } catch (e) {
         failed++;
         lastError = e.toString();
+        if (lastError.contains('429') ||
+            lastError.toLowerCase().contains('rate-limiting')) {
+          cancelled = true;
+          break;
+        }
       }
       onProgress?.call(p + 1, pendingIndices.length);
       if (p + 1 < pendingIndices.length && !_batchDownloadCancelled) {

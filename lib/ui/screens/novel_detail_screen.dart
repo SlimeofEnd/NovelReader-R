@@ -9,6 +9,7 @@ import '../../services/tts_engine.dart';
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/book_cover.dart';
+import '../widgets/category_picker_sheet.dart';
 import 'in_app_browser_screen.dart';
 import 'listening_screen.dart';
 import 'reader_screen.dart';
@@ -63,14 +64,17 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
         ReadingStatus.paused => 'Paused',
         ReadingStatus.marinating => 'Marinating',
         ReadingStatus.dropped => 'Dropped',
+        ReadingStatus.none => 'None',
       };
 
   String _statusPillLabel(ReadingStatus s) =>
-      s == ReadingStatus.planToRead ? 'Set status' : _statusLabel(s);
+      s == ReadingStatus.planToRead || s == ReadingStatus.none
+          ? 'Set status'
+          : _statusLabel(s);
 
   String _statsStatusValue(ReadingStatus s) => switch (s) {
         ReadingStatus.completed => 'Complete',
-        ReadingStatus.reading || ReadingStatus.planToRead => 'Ongoing',
+        ReadingStatus.reading || ReadingStatus.planToRead || ReadingStatus.none => 'Ongoing',
         ReadingStatus.paused => 'Paused',
         ReadingStatus.marinating => 'Marinating',
         ReadingStatus.dropped => 'Dropped',
@@ -812,86 +816,11 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
   }
 
   void _showCategoryPickerSheet(Novel novel, ReaderThemePalette palette) {
-    final cats = widget.controller.categories;
-    showModalBottomSheet<void>(
+    showAddToCategorySheet(
       context: context,
-      backgroundColor: palette.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 14),
-                  decoration: BoxDecoration(
-                    color: palette.mutedText.withValues(alpha: 0.38),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                child: Text(
-                  'Add to category',
-                  style: TextStyle(
-                    fontFamily: 'serif',
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 6),
-              ListTile(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                leading: Icon(
-                  Icons.inbox_outlined,
-                  color: novel.categoryId == null
-                      ? palette.accent
-                      : palette.mutedText,
-                ),
-                title: const Text('Uncategorized'),
-                trailing: novel.categoryId == null
-                    ? Icon(Icons.check_rounded, color: palette.accent, size: 19)
-                    : null,
-                onTap: () {
-                  widget.controller.assignCategory([novel.id], null);
-                  Navigator.pop(ctx);
-                },
-              ),
-              for (final cat in cats)
-                ListTile(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  leading: Icon(
-                    Icons.folder_outlined,
-                    color: novel.categoryId == cat.id
-                        ? palette.accent
-                        : palette.mutedText,
-                  ),
-                  title: Text(cat.name),
-                  trailing: novel.categoryId == cat.id
-                      ? Icon(Icons.check_rounded, color: palette.accent, size: 19)
-                      : null,
-                  onTap: () {
-                    widget.controller.assignCategory([novel.id], cat.id);
-                    Navigator.pop(ctx);
-                  },
-                ),
-            ],
-          ),
-        ),
-      ),
+      controller: widget.controller,
+      novelIds: [novel.id],
+      palette: palette,
     );
   }
 
@@ -918,9 +847,9 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
               .length;
           final pendingCount = _pendingOnlineCount(fresh);
           final catName = widget.controller.categories
-              .where((c) => c.id == fresh.categoryId)
+              .where((c) => fresh.isInCategory(c.id))
               .map((c) => c.name)
-              .firstOrNull;
+              .join(', ');
           final domain = _domainLabel(fresh.sourceUrl);
 
           return SafeArea(
@@ -1189,7 +1118,7 @@ class _NovelDetailScreenState extends State<NovelDetailScreen> {
                         palette: palette,
                         icon: Icons.folder_open_outlined,
                         label: 'Add to category',
-                        subtitle: catName ?? 'Uncategorized',
+                        subtitle: catName.isEmpty ? 'Uncategorized' : catName,
                         onTap: () {
                           Navigator.pop(ctx);
                           _showCategoryPickerSheet(fresh, palette);

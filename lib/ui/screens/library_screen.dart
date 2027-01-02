@@ -1,10 +1,14 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../models/novel.dart';
+import '../../services/epub_exporter.dart';
 import '../../services/gamification_service.dart';
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/book_cover.dart';
+import '../widgets/category_picker_sheet.dart';
 import '../widgets/import_sheet.dart';
 import '../widgets/public_domain_sheet.dart';
 import 'comic_reader_screen.dart';
@@ -108,11 +112,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
     var items = c.activeNovels.where((n) {
       if (_categoryFilter == null &&
-          n.categoryId != null &&
-          hiddenCatIds.contains(n.categoryId)) {
+          n.effectiveCategoryIds.any((id) => hiddenCatIds.contains(id))) {
         return false;
       }
-      if (_categoryFilter != null && n.categoryId != _categoryFilter) {
+      if (_categoryFilter != null && !n.isInCategory(_categoryFilter!)) {
         return false;
       }
       if (downloadedOnly && !n.chapters.any((ch) => ch.isDownloaded)) {
@@ -141,7 +144,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         case ShelfFilter.completed:
           if (n.status != ReadingStatus.completed) return false;
         case ShelfFilter.uncategorized:
-          if (n.categoryId != null) return false;
+          if (n.effectiveCategoryIds.isNotEmpty) return false;
       }
       if (q.isNotEmpty) {
         final inMeta = n.title.toLowerCase().contains(q) ||
@@ -387,55 +390,224 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   void _showArrangeSheet() {
-    showModalBottomSheet(
+    final palette = ReaderThemePalette.resolve(
+      widget.controller.settings,
+      systemBrightness: MediaQuery.platformBrightnessOf(context),
+    );
+    final ordered = List<Novel>.from(widget.controller.activeNovels)
+      ..sort((a, b) => a.customOrder.compareTo(b.customOrder));
+    int? swapIndex;
+
+    showDialog<void>(
       context: context,
-      isScrollControlled: true,
+      barrierColor: Colors.black.withValues(alpha: 0.65),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          final items = widget.controller.activeNovels;
-          return SizedBox(
-            height: MediaQuery.of(ctx).size.height * 0.65,
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Arrange shelf',
-                    style: TextStyle(
-                      fontFamily: 'serif',
-                      fontSize: 22,
-                      fontWeight: FontWeight.w600,
+        builder: (ctx, setDialogState) {
+          final darkOnAccent = palette.accent.computeLuminance() > 0.35
+              ? const Color(0xFF1A1510)
+              : Colors.white;
+          void swap(int a, int b) {
+            if (a == b || a < 0 || b < 0 || a >= ordered.length || b >= ordered.length) {
+              return;
+            }
+            final tmp = ordered[a];
+            ordered[a] = ordered[b];
+            ordered[b] = tmp;
+          }
+
+          return Dialog(
+            backgroundColor: palette.surface,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 28),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+              side: BorderSide(color: palette.border.withValues(alpha: 0.6)),
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 460,
+                maxHeight: MediaQuery.of(ctx).size.height * 0.84,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Arrange shelf',
+                            style: TextStyle(
+                              fontFamily: 'serif',
+                              fontSize: 22,
+                              fontWeight: FontWeight.w500,
+                              color: palette.text,
+                            ),
+                          ),
+                        ),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: palette.accent,
+                            foregroundColor: darkOnAccent,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 8,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                          ),
+                          onPressed: () {
+                            widget.controller.setCustomNovelOrder(
+                              ordered.map((n) => n.id).toList(),
+                            );
+                            setState(() => _sort = ShelfSort.custom);
+                            Navigator.pop(ctx);
+                          },
+                          child: const Text(
+                            'Done',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Drag titles into your preferred manual order.',
-                    style: TextStyle(fontSize: 13),
-                  ),
-                  const SizedBox(height: 12),
-                  Expanded(
-                    child: ReorderableListView.builder(
-                      itemCount: items.length,
-                      onReorderItem: (oldIndex, newIndex) {
-                        widget.controller.reorderNovels(
-                          oldIndex,
-                          newIndex > oldIndex ? newIndex + 1 : newIndex,
-                        );
-                        setSheetState(() {});
-                      },
-                      itemBuilder: (_, i) {
-                        final n = items[i];
-                        return ListTile(
-                          key: ValueKey(n.id),
-                          leading: const Icon(Icons.drag_handle),
-                          title: Text(n.displayTitle),
-                          subtitle: Text(n.author),
-                        );
-                      },
+                    const SizedBox(height: 8),
+                    Text(
+                      'Hold a cover and drag it, or tap two covers to swap them. New additions go to the top.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: palette.mutedText,
+                        height: 1.35,
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 14),
+                    Expanded(
+                      child: ordered.isEmpty
+                          ? Center(
+                              child: Text(
+                                'No books on your shelf yet.',
+                                style: TextStyle(color: palette.mutedText),
+                              ),
+                            )
+                          : GridView.builder(
+                              itemCount: ordered.length,
+                              gridDelegate:
+                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 3,
+                                crossAxisSpacing: 10,
+                                mainAxisSpacing: 12,
+                                childAspectRatio: 0.67,
+                              ),
+                              itemBuilder: (_, i) {
+                                final n = ordered[i];
+                                final isSwapSelected = swapIndex == i;
+                                final coverTile = AnimatedContainer(
+                                  duration: const Duration(milliseconds: 140),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: isSwapSelected
+                                          ? palette.accent
+                                          : Colors.transparent,
+                                      width: 2.5,
+                                    ),
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        BookCover(
+                                          novel: n,
+                                          width: 110,
+                                          height: 160,
+                                          showBadge: false,
+                                          showProgress: false,
+                                          showRibbon: false,
+                                        ),
+                                        Positioned(
+                                          left: 5,
+                                          bottom: 5,
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.black
+                                                  .withValues(alpha: 0.78),
+                                              borderRadius:
+                                                  BorderRadius.circular(5),
+                                            ),
+                                            child: Text(
+                                              '${i + 1}',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+
+                                return DragTarget<int>(
+                                  onAcceptWithDetails: (details) {
+                                    setDialogState(() {
+                                      final from = details.data;
+                                      final moved = ordered.removeAt(from);
+                                      ordered.insert(i, moved);
+                                      swapIndex = null;
+                                    });
+                                  },
+                                  builder: (_, candidateData, _) =>
+                                      LongPressDraggable<int>(
+                                    data: i,
+                                    feedback: SizedBox(
+                                      width: 96,
+                                      height: 142,
+                                      child: Material(
+                                        color: Colors.transparent,
+                                        elevation: 10,
+                                        child: Opacity(
+                                          opacity: 0.9,
+                                          child: coverTile,
+                                        ),
+                                      ),
+                                    ),
+                                    childWhenDragging: Opacity(
+                                      opacity: 0.3,
+                                      child: coverTile,
+                                    ),
+                                    child: GestureDetector(
+                                      onTap: () => setDialogState(() {
+                                        if (swapIndex == null) {
+                                          swapIndex = i;
+                                        } else if (swapIndex == i) {
+                                          swapIndex = null;
+                                        } else {
+                                          swap(swapIndex!, i);
+                                          swapIndex = null;
+                                        }
+                                      }),
+                                      child: AnimatedScale(
+                                        scale:
+                                            candidateData.isNotEmpty ? 1.05 : 1,
+                                        duration:
+                                            const Duration(milliseconds: 120),
+                                        child: coverTile,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
               ),
             ),
           );
@@ -445,35 +617,738 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   void _showCategoryAssignDialog(Iterable<String> novelIds) {
-    showDialog(
+    final palette = ReaderThemePalette.resolve(
+      widget.controller.settings,
+      systemBrightness: MediaQuery.platformBrightnessOf(context),
+    );
+    showAddToCategorySheet(
       context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Assign category'),
-        children: [
-          SimpleDialogOption(
+      controller: widget.controller,
+      novelIds: novelIds,
+      palette: palette,
+      onSaved: () {
+        if (!mounted) return;
+        setState(() {
+          _multiSelect = false;
+          _selectedIds.clear();
+        });
+      },
+    );
+  }
+
+  Future<void> _saveNovelAsEpub(Novel novel) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final bytes = const EpubExporter().exportToBytes(novel);
+      final safeName = novel.displayTitle
+          .replaceAll(RegExp(r'[^a-zA-Z0-9._\- ]+'), '')
+          .trim()
+          .replaceAll(RegExp(r'\s+'), '_');
+      final fileName = '${safeName.isEmpty ? "novel" : safeName}.epub';
+      final savedUri = await FilePicker.saveFile(
+        fileName: fileName,
+        bytes: bytes,
+        mimeType: 'application/epub+zip',
+        dialogTitle: 'Save as EPUB',
+      );
+      if (!mounted) return;
+      if (savedUri != null) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Saved "$fileName"')),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text('Could not export EPUB: $e')),
+      );
+    }
+  }
+
+  Future<void> _downloadAllForNovel(Novel novel) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final pending = novel.chapters
+        .where(
+          (c) =>
+              (c.sourceUrl?.startsWith('http://') == true ||
+                  c.sourceUrl?.startsWith('https://') == true) &&
+              (!c.isDownloaded || c.paragraphs.isEmpty),
+        )
+        .length;
+    if (pending == 0) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('All chapters are already saved offline.')),
+      );
+      return;
+    }
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          'Downloading $pending chapter(s) for "${novel.displayTitle}"...',
+        ),
+      ),
+    );
+    final res = await widget.controller.downloadChaptersBatch(
+      novel.id,
+      all: true,
+    );
+    if (!mounted) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          res.downloaded > 0
+              ? 'Downloaded ${res.downloaded} chapter(s) for "${novel.displayTitle}".'
+              : (res.lastError ??
+                  'Could not download chapters right now. Check the source page.'),
+        ),
+      ),
+    );
+  }
+
+  void _showFolderSheet(Novel novel, ReaderThemePalette palette) {
+    final existingFolders = <String, String>{};
+    for (final n in widget.controller.activeNovels) {
+      if (n.seriesId != null && n.seriesTitle != null && n.seriesTitle!.isNotEmpty) {
+        existingFolders[n.seriesId!] = n.seriesTitle!;
+      }
+    }
+    final nameCtrl = TextEditingController();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: palette.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            12,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 18,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: palette.mutedText.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Text(
+                'Add to folder',
+                style: TextStyle(
+                  fontFamily: 'serif',
+                  fontSize: 21,
+                  fontWeight: FontWeight.w500,
+                  color: palette.text,
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (novel.seriesId != null)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.folder_off_outlined, color: palette.mutedText),
+                  title: const Text('Remove from current folder'),
+                  subtitle: Text(novel.seriesTitle ?? ''),
+                  onTap: () {
+                    widget.controller.updateNovel(novel.copyWith(clearSeriesId: true));
+                    Navigator.pop(ctx);
+                  },
+                ),
+              for (final entry in existingFolders.entries)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    Icons.folder_outlined,
+                    color: novel.seriesId == entry.key
+                        ? palette.accent
+                        : palette.mutedText,
+                  ),
+                  title: Text(entry.value),
+                  trailing: novel.seriesId == entry.key
+                      ? Icon(Icons.check_rounded, color: palette.accent)
+                      : null,
+                  onTap: () {
+                    widget.controller.updateNovel(
+                      novel.copyWith(
+                        seriesId: entry.key,
+                        seriesTitle: entry.value,
+                      ),
+                    );
+                    Navigator.pop(ctx);
+                  },
+                ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: nameCtrl,
+                      decoration: const InputDecoration(
+                        hintText: 'New folder name...',
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: palette.accent,
+                      foregroundColor: palette.accent.computeLuminance() > 0.35
+                          ? const Color(0xFF1A1510)
+                          : Colors.white,
+                    ),
+                    onPressed: () {
+                      final name = nameCtrl.text.trim();
+                      if (name.isEmpty) return;
+                      final id = 'folder-${name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-')}';
+                      widget.controller.updateNovel(
+                        novel.copyWith(seriesId: id, seriesTitle: name),
+                      );
+                      Navigator.pop(ctx);
+                    },
+                    child: const Text('Create'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    ).whenComplete(nameCtrl.dispose);
+  }
+
+  void _editNovelDetailsDialog(Novel novel) {
+    final titleCtrl = TextEditingController(text: novel.title);
+    final authorCtrl = TextEditingController(text: novel.author);
+    final synCtrl = TextEditingController(text: novel.synopsis);
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit details'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: titleCtrl,
+                decoration: const InputDecoration(labelText: 'Title'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: authorCtrl,
+                decoration: const InputDecoration(labelText: 'Author'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: synCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(labelText: 'Synopsis'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
             onPressed: () {
-              widget.controller.assignCategory(novelIds, null);
-              setState(() {
-                _multiSelect = false;
-                _selectedIds.clear();
-              });
+              final nextTitle = titleCtrl.text.trim();
+              final nextAuthor = authorCtrl.text.trim();
+              widget.controller.updateNovel(
+                novel.copyWith(
+                  title: nextTitle.isEmpty ? novel.title : nextTitle,
+                  author: nextAuthor.isEmpty ? novel.author : nextAuthor,
+                  synopsis: synCtrl.text.trim(),
+                ),
+              );
               Navigator.pop(ctx);
             },
-            child: const Text('Uncategorized'),
+            child: const Text('Save'),
           ),
-          for (final cat in widget.controller.categories)
-            SimpleDialogOption(
-              onPressed: () {
-                widget.controller.assignCategory(novelIds, cat.id);
-                setState(() {
-                  _multiSelect = false;
-                  _selectedIds.clear();
-                });
-                Navigator.pop(ctx);
-              },
-              child: Text(cat.name),
-            ),
         ],
+      ),
+    ).whenComplete(() {
+      titleCtrl.dispose();
+      authorCtrl.dispose();
+      synCtrl.dispose();
+    });
+  }
+
+  /// Long-press book context sheet matching Screenshot 1
+  /// (`photo-20270102-114035-mqtoqe.jpg`).
+  void _showNovelOptionsSheet(Novel novel, ReaderThemePalette palette) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: palette.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (ctx) => ListenableBuilder(
+        listenable: widget.controller,
+        builder: (ctx, _) {
+          final fresh = widget.controller.novelById(novel.id) ?? novel;
+          final bookmarkCount = widget.controller.bookmarks
+              .where((b) => b.novelId == fresh.id)
+              .length;
+          final hlCount = widget.controller.highlights
+              .where((h) => h.novelId == fresh.id)
+              .length;
+          final noteCount = widget.controller.chapterNotes
+              .where((n) => n.novelId == fresh.id)
+              .length;
+
+          final statusChips = <(ReadingStatus, String, IconData, Color)>[
+            (
+              ReadingStatus.reading,
+              'Reading',
+              Icons.play_arrow_rounded,
+              const Color(0xFF4F9B66),
+            ),
+            (
+              ReadingStatus.marinating,
+              'Marinate',
+              Icons.hourglass_bottom_rounded,
+              const Color(0xFFD1873A),
+            ),
+            (
+              ReadingStatus.planToRead,
+              'Plan',
+              Icons.schedule_rounded,
+              const Color(0xFF5A80B8),
+            ),
+            (
+              ReadingStatus.completed,
+              'Finished',
+              Icons.check_rounded,
+              const Color(0xFFD4A36A),
+            ),
+            (
+              ReadingStatus.dropped,
+              'Dropped',
+              Icons.close_rounded,
+              const Color(0xFFC15550),
+            ),
+            (
+              ReadingStatus.none,
+              'None',
+              Icons.remove_rounded,
+              const Color(0xFFC9C4BC),
+            ),
+          ];
+
+          Widget actionRow({
+            required IconData icon,
+            required String label,
+            required VoidCallback onTap,
+          }) {
+            return InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 13),
+                child: Row(
+                  children: [
+                    Icon(icon, size: 21, color: palette.accent),
+                    const SizedBox(width: 18),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          color: palette.text,
+                          fontWeight: FontWeight.w400,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 38,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: palette.mutedText.withValues(alpha: 0.42),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  // Header row: thumbnail, title, chapters count, share icon
+                  Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(7),
+                        child: BookCover(
+                          novel: fresh,
+                          width: 44,
+                          height: 62,
+                          showBadge: false,
+                          showProgress: false,
+                          showRibbon: false,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              fresh.displayTitle,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: 'serif',
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w500,
+                                height: 1.25,
+                                color: palette.text,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${fresh.chapters.length} Chapters',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: palette.mutedText,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Share',
+                        icon: Icon(
+                          Icons.ios_share_rounded,
+                          size: 20,
+                          color: palette.mutedText,
+                        ),
+                        onPressed: () {
+                          final text =
+                              '${fresh.displayTitle} by ${fresh.author}'
+                              '${fresh.sourceUrl != null ? '\n${fresh.sourceUrl}' : ''}';
+                          Clipboard.setData(ClipboardData(text: text));
+                          Navigator.pop(ctx);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Copied book info to clipboard.'),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  // 2-column Bento row: Bookmarks + Notebook
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          flex: 4,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () {
+                              Navigator.pop(ctx);
+                              _openNovel(fresh);
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: palette.surfaceElevated,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: palette.border.withValues(alpha: 0.55),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Icon(
+                                        Icons.bookmark_outline_rounded,
+                                        color: palette.accent,
+                                        size: 20,
+                                      ),
+                                      Text(
+                                        '$bookmarkCount',
+                                        style: TextStyle(
+                                          color: palette.mutedText,
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    'Bookmarks',
+                                    style: TextStyle(
+                                      color: palette.text,
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 6,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () {
+                              Navigator.pop(ctx);
+                              _openNovel(fresh);
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: palette.surfaceElevated,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: palette.border.withValues(alpha: 0.55),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Icon(
+                                    Icons.menu_book_outlined,
+                                    color: palette.accent,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Notebook',
+                                        style: TextStyle(
+                                          color: palette.text,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '$hlCount highlights · $noteCount chapter notes',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: palette.mutedText,
+                                          fontSize: 11.5,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  // READING STATUS card
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                    decoration: BoxDecoration(
+                      color: palette.surfaceElevated,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: palette.border.withValues(alpha: 0.55),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'READING STATUS',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            letterSpacing: 1.4,
+                            fontWeight: FontWeight.w600,
+                            color: palette.mutedText,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            for (final item in statusChips)
+                              Expanded(
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () {
+                                    widget.controller.updateNovel(
+                                      fresh.copyWith(status: item.$1),
+                                    );
+                                  },
+                                  child: Column(
+                                    children: [
+                                      AnimatedContainer(
+                                        duration:
+                                            const Duration(milliseconds: 140),
+                                        width: 40,
+                                        height: 40,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: fresh.status == item.$1
+                                              ? item.$4
+                                              : item.$4.withValues(alpha: 0.16),
+                                        ),
+                                        child: Icon(
+                                          item.$3,
+                                          size: 20,
+                                          color: fresh.status == item.$1
+                                              ? const Color(0xFF1A1510)
+                                              : item.$4,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        item.$2,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: fresh.status == item.$1
+                                              ? FontWeight.w700
+                                              : FontWeight.w400,
+                                          color: fresh.status == item.$1
+                                              ? palette.text
+                                              : palette.mutedText,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  actionRow(
+                    icon: Icons.checklist_rtl_rounded,
+                    label: 'Select',
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      setState(() {
+                        _multiSelect = true;
+                        _selectedIds.add(fresh.id);
+                      });
+                    },
+                  ),
+                  actionRow(
+                    icon: Icons.open_with_rounded,
+                    label: 'Arrange...',
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _showArrangeSheet();
+                    },
+                  ),
+                  actionRow(
+                    icon: Icons.done_all_rounded,
+                    label: 'Mark all read',
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      widget.controller.updateNovel(
+                        fresh.copyWith(
+                          chapters: fresh.chapters
+                              .map((c) => c.copyWith(isRead: true))
+                              .toList(),
+                          status: ReadingStatus.completed,
+                        ),
+                      );
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Marked all chapters as read.'),
+                        ),
+                      );
+                    },
+                  ),
+                  actionRow(
+                    icon: Icons.cloud_download_outlined,
+                    label: 'Download all',
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _downloadAllForNovel(fresh);
+                    },
+                  ),
+                  actionRow(
+                    icon: Icons.menu_book_outlined,
+                    label: 'Save as EPUB',
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _saveNovelAsEpub(fresh);
+                    },
+                  ),
+                  actionRow(
+                    icon: Icons.bookmark_border_rounded,
+                    label: 'Add to category',
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      showAddToCategorySheet(
+                        context: context,
+                        controller: widget.controller,
+                        novelIds: [fresh.id],
+                        palette: palette,
+                      );
+                    },
+                  ),
+                  actionRow(
+                    icon: Icons.create_new_folder_outlined,
+                    label: 'Add to folder...',
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _showFolderSheet(fresh, palette);
+                    },
+                  ),
+                  actionRow(
+                    icon: Icons.edit_outlined,
+                    label: 'Edit details',
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _editNovelDetailsDialog(fresh);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -769,7 +1644,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       _categoryPill(
                         label: cat.name,
                         count: c.activeNovels
-                            .where((n) => n.categoryId == cat.id)
+                            .where((n) => n.isInCategory(cat.id))
                             .length,
                         dot: true,
                         selected: _categoryFilter == cat.id,
@@ -1191,10 +2066,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final unread = (novel.chapters.length - novel.readChaptersCount).clamp(0, 999);
     return InkWell(
       borderRadius: BorderRadius.circular(12),
-      onLongPress: () => setState(() {
-        _multiSelect = true;
-        _selectedIds.add(novel.id);
-      }),
+      onLongPress: () => _showNovelOptionsSheet(novel, palette),
       onTap: () {
         if (_multiSelect) {
           setState(() {

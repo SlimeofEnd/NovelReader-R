@@ -201,6 +201,8 @@ class ReaderSettings {
     this.autoTranslateChapters = false,
     this.translationInstructions = '',
     this.translationMode = 'translate',
+    this.adBlockEnabled = true,
+    this.adBlockDisabledHosts = const [],
   });
 
   final ReaderThemePreset themePreset;
@@ -315,6 +317,23 @@ class ReaderSettings {
   final bool autoTranslateChapters;
   final String translationInstructions;
   final String translationMode;
+  final bool adBlockEnabled;
+  final List<String> adBlockDisabledHosts;
+
+  /// Returns true when the browser ad & tracker shield is active for [rawHostOrUrl].
+  bool isShieldUpForHost(String rawHostOrUrl) {
+    if (!adBlockEnabled) return false;
+    final clean = rawHostOrUrl.trim().toLowerCase();
+    if (clean.isEmpty) return true;
+    final uri = clean.contains('://')
+        ? Uri.tryParse(clean)
+        : Uri.tryParse('https://$clean');
+    final host = (uri?.host ?? clean).toLowerCase().replaceFirst(RegExp(r'^www\.'), '');
+    if (host.isEmpty) return true;
+    return !adBlockDisabledHosts.any(
+      (h) => h.toLowerCase().replaceFirst(RegExp(r'^www\.'), '') == host,
+    );
+  }
 
   ReaderSettings copyWith({
     ReaderThemePreset? themePreset,
@@ -430,6 +449,8 @@ class ReaderSettings {
     bool? autoTranslateChapters,
     String? translationInstructions,
     String? translationMode,
+    bool? adBlockEnabled,
+    List<String>? adBlockDisabledHosts,
   }) {
     final nextTabs = visibleTabs ?? this.visibleTabs;
     final clampedTabs = nextTabs.length < 4
@@ -579,6 +600,9 @@ class ReaderSettings {
       translationInstructions:
           translationInstructions ?? this.translationInstructions,
       translationMode: translationMode ?? this.translationMode,
+      adBlockEnabled: adBlockEnabled ?? this.adBlockEnabled,
+      adBlockDisabledHosts:
+          adBlockDisabledHosts ?? this.adBlockDisabledHosts,
     );
   }
 
@@ -695,6 +719,8 @@ class ReaderSettings {
         'autoTranslateChapters': autoTranslateChapters,
         'translationInstructions': translationInstructions,
         'translationMode': translationMode,
+        'adBlockEnabled': adBlockEnabled,
+        'adBlockDisabledHosts': adBlockDisabledHosts,
       };
 
   factory ReaderSettings.fromJson(Map<String, dynamic> json) {
@@ -877,6 +903,11 @@ class ReaderSettings {
       translationInstructions:
           json['translationInstructions'] as String? ?? '',
       translationMode: json['translationMode'] as String? ?? 'translate',
+      adBlockEnabled: json['adBlockEnabled'] as bool? ?? true,
+      adBlockDisabledHosts: (json['adBlockDisabledHosts'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const [],
     );
   }
 }

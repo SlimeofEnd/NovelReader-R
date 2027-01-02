@@ -12,6 +12,7 @@ enum ReadingStatus {
   paused,
   marinating,
   dropped,
+  none,
 }
 
 enum CharacterGender {
@@ -230,6 +231,7 @@ class Novel {
     this.coverColorValue = 0xFF334E68,
     this.tags = const [],
     this.categoryId,
+    this.categoryIds = const [],
     this.seriesId,
     this.seriesTitle,
     this.volumeNumber = 1,
@@ -261,6 +263,7 @@ class Novel {
   final int coverColorValue;
   final List<String> tags;
   final String? categoryId;
+  final List<String> categoryIds;
   final String? seriesId;
   final String? seriesTitle;
   final int volumeNumber;
@@ -277,6 +280,15 @@ class Novel {
   final bool isRemoved;
   final bool hasNewChapters;
   final List<CharacterNote> characters;
+
+  /// All assigned category IDs (backwards-compatible with legacy [categoryId]).
+  List<String> get effectiveCategoryIds {
+    if (categoryIds.isNotEmpty) return categoryIds;
+    if (categoryId != null && categoryId!.isNotEmpty) return [categoryId!];
+    return const [];
+  }
+
+  bool isInCategory(String id) => effectiveCategoryIds.contains(id);
 
   String get displayTitle =>
       (showTranslatedTitle && translatedTitle != null && translatedTitle!.isNotEmpty)
@@ -317,6 +329,7 @@ class Novel {
     List<String>? tags,
     String? categoryId,
     bool clearCategoryId = false,
+    List<String>? categoryIds,
     String? seriesId,
     bool clearSeriesId = false,
     String? seriesTitle,
@@ -338,6 +351,17 @@ class Novel {
     bool? hasNewChapters,
     List<CharacterNote>? characters,
   }) {
+    final resolvedCategoryIds = categoryIds ??
+        (clearCategoryId
+            ? const <String>[]
+            : (categoryId != null
+                ? [categoryId]
+                : effectiveCategoryIds));
+    final resolvedPrimaryCategory = clearCategoryId && categoryIds == null
+        ? null
+        : (categoryIds != null
+            ? resolvedCategoryIds.firstOrNull
+            : (categoryId ?? this.categoryId ?? resolvedCategoryIds.firstOrNull));
     return Novel(
       id: id ?? this.id,
       title: title ?? this.title,
@@ -351,7 +375,8 @@ class Novel {
       coverUrl: coverUrl ?? this.coverUrl,
       coverColorValue: coverColorValue ?? this.coverColorValue,
       tags: tags ?? this.tags,
-      categoryId: clearCategoryId ? null : (categoryId ?? this.categoryId),
+      categoryId: resolvedPrimaryCategory,
+      categoryIds: resolvedCategoryIds,
       seriesId: clearSeriesId ? null : (seriesId ?? this.seriesId),
       seriesTitle: clearSeriesId ? null : (seriesTitle ?? this.seriesTitle),
       volumeNumber: volumeNumber ?? this.volumeNumber,
@@ -387,7 +412,8 @@ class Novel {
         'coverUrl': coverUrl,
         'coverColorValue': coverColorValue,
         'tags': tags,
-        'categoryId': categoryId,
+        'categoryId': categoryId ?? categoryIds.firstOrNull,
+        'categoryIds': effectiveCategoryIds,
         'seriesId': seriesId,
         'seriesTitle': seriesTitle,
         'volumeNumber': volumeNumber,
@@ -407,6 +433,14 @@ class Novel {
       };
 
   factory Novel.fromJson(Map<String, dynamic> json) {
+    final legacyCat = json['categoryId'] as String?;
+    final rawCats = (json['categoryIds'] as List<dynamic>?)
+        ?.map((e) => e.toString())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    final effectiveCats = (rawCats != null && rawCats.isNotEmpty)
+        ? rawCats
+        : (legacyCat != null && legacyCat.isNotEmpty ? [legacyCat] : const <String>[]);
     return Novel(
       id: json['id'] as String? ?? 'novel-0',
       title: json['title'] as String? ?? 'Untitled',
@@ -425,7 +459,8 @@ class Novel {
       coverUrl: json['coverUrl'] as String?,
       coverColorValue: (json['coverColorValue'] as num?)?.toInt() ?? 0xFF334E68,
       tags: (json['tags'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
-      categoryId: json['categoryId'] as String?,
+      categoryId: legacyCat ?? effectiveCats.firstOrNull,
+      categoryIds: effectiveCats,
       seriesId: json['seriesId'] as String?,
       seriesTitle: json['seriesTitle'] as String?,
       volumeNumber: (json['volumeNumber'] as num?)?.toInt() ?? 1,

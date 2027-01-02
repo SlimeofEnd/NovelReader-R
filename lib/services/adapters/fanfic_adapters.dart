@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:http/http.dart' as http;
+
 import '../../models/novel.dart';
 import '../html_utils.dart';
 import '../web_novel_importer.dart';
@@ -23,6 +27,8 @@ class OtwArchiveAdapter extends GenericHtmlSourceAdapter {
     'superlove.sayitditto.net',
   ];
 
+  static const Duration _ao3Timeout = Duration(seconds: 25);
+
   @override
   String get id => 'otw-archive';
 
@@ -43,6 +49,233 @@ class OtwArchiveAdapter extends GenericHtmlSourceAdapter {
     return uri.host;
   }
 
+  /// Appends AO3's standard public `view_adult=true` query parameter on
+  /// `/works/...` URLs so works with a soft content-warning notice load
+  /// directly instead of stopping on the "Proceed" interstitial page.
+  /// Never bypasses logins, archive locks, or anti-bot challenges.
+  static Uri withViewAdult(Uri uri) {
+    if (!uri.path.contains('/works/')) return uri;
+    if (uri.queryParameters['view_adult'] == 'true') return uri;
+    final params = Map<String, String>.from(uri.queryParameters);
+    params['view_adult'] = 'true';
+    return uri.replace(queryParameters: params).removeFragment();
+  }
+
+  static Future<String> _getOtwHtml(Uri uri, http.Client client) async {
+    final target = withViewAdult(uri);
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final response = await client
+          .get(target, headers: HtmlUtils.defaultHeaders)
+          .timeout(_ao3Timeout);
+      final body = HtmlUtils.decodeResponseBody(response);
+      if (HtmlUtils.looksLikeChallengePage(response.statusCode, body)) {
+        throw ImportException(
+          '${uri.host} returned a bot-protection / challenge page (HTTP ${response.statusCode}). '
+          'NovelReader-R never bypasses anti-bot gates; try another public source or import an EPUB/HTML copy.',
+        );
+      }
+      if (response.statusCode == 429) {
+        if (attempt == 0) {
+          final retryAfter =
+              int.tryParse(response.headers['retry-after'] ?? '') ?? 3;
+          await Future<void>.delayed(
+            Duration(seconds: retryAfter.clamp(1, 5)),
+          );
+          continue;
+        }
+        throw ImportException(
+          '${uri.host} is rate-limiting requests (HTTP 429). Wait a few moments and try again.',
+        );
+      }
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        throw ImportException(
+          '${uri.host} restricted access (HTTP ${response.statusCode}). Only publicly accessible works can be imported.',
+        );
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw ImportException(
+          'Could not fetch page from ${uri.host} (HTTP ${response.statusCode}). '
+          'Only publicly accessible pages can be imported.',
+        );
+      }
+      final lower = body.toLowerCase();
+      if (lower.contains('only available to registered users of the archive')) {
+        throw ImportException(
+          'This work on ${uri.host} is archive-locked (registered users only). Sign in via the in-app browser or import an exported copy.',
+        );
+      }
+      return body;
+    }
+    throw ImportException('Could not fetch page from ${uri.host}.');
+  }
+
+  @override
+  Future<ImportResult> fetchNovel(Uri uri, http.Client client) async {
+    final target = withViewAdult(uri);
+    final html = await _getOtwHtml(target, client);
+    var result = parseNovelHtml(html, target);
+
+    // If a multi-chapter work page lacked <select id="selected_id">, pull the
+    // dedicated `/works/<id>/navigate` chapter index as a fallback.
+    final workIdMatch = RegExp(r'/works/(\d+)').firstMatch(target.path);
+    final expectedTotal = _extractExpectedChapterCount(html);
+    if (workIdMatch != null &&
+        expectedTotal > 1 &&
+        result.novel.chapters.length < 2) {
+      final workId = workIdMatch.group(1)!;
+      final navUri = Uri.parse(
+        '${target.scheme}://${target.host}/works/$workId/navigate',
+      );
+      try {
+        final navHtml = await _getOtwHtml(navUri, client);
+        final navChapters = _parseNavigateChapters(
+          navHtml,
+          target,
+          workId,
+          result.novel.id,
+          result.novel.addedAt ?? DateTime.now(),
+        );
+        if (navChapters.length >= 2) {
+          result = ImportResult(
+            novel: result.novel.copyWith(chapters: navChapters),
+            warnings: result.warnings,
+          );
+        }
+      } catch (_) {
+        // Keep parsed single-page result if /navigate is temporarily unavailable.
+      }
+    }
+
+    return result;
+  }
+
+  @override
+  Future<Chapter> fetchChapter(Chapter chapter, http.Client client) async {
+    final rawUrl = chapter.sourceUrl;
+    if (rawUrl == null ||
+        (!rawUrl.startsWith('http://') && !rawUrl.startsWith('https://'))) {
+      return chapter;
+    }
+    final uri = withViewAdult(Uri.parse(rawUrl));
+    final html = await _getOtwHtml(uri, client);
+    final paragraphs = parseChapterHtml(html, uri);
+    if (paragraphs.isEmpty) {
+      throw ImportException(
+        'No readable chapter paragraphs found at ${uri.toString()}.',
+      );
+    }
+    return chapter.copyWith(
+      paragraphs: paragraphs,
+      isDownloaded: true,
+      updatedAt: DateTime.now(),
+    );
+  }
+
+  static int _extractExpectedChapterCount(String html) {
+    final ddMatch = RegExp(
+      r'''<dd[^>]+class=["'][^"']*\bchapters\b[^"']*["'][^>]*>([\s\S]*?)</dd>''',
+      caseSensitive: false,
+    ).firstMatch(html);
+    if (ddMatch == null) return 0;
+    final raw = HtmlUtils.cleanText(ddMatch.group(1) ?? '');
+    final countMatch = RegExp(r'^(\d+)\s*/').firstMatch(raw);
+    return countMatch != null ? (int.tryParse(countMatch.group(1)!) ?? 0) : 0;
+  }
+
+  static List<Chapter> _parseNavigateChapters(
+    String html,
+    Uri baseUri,
+    String workId,
+    String novelId,
+    DateTime now,
+  ) {
+    final baseOrigin = '${baseUri.scheme}://${baseUri.host}';
+    final chapters = <Chapter>[];
+    final seen = <String>{};
+    final re = RegExp(
+      r'''<a[^>]+href=["'](?:/collections/[^/"']+)?/works/''' +
+          RegExp.escape(workId) +
+          r'''/chapters/(\d+)[^"']*["'][^>]*>([\s\S]*?)</a>''',
+      caseSensitive: false,
+    );
+    for (final m in re.allMatches(html)) {
+      final chapId = m.group(1)!;
+      if (!seen.add(chapId)) continue;
+      final chTitle = HtmlUtils.cleanText(m.group(2) ?? '');
+      chapters.add(
+        Chapter(
+          id: '$novelId-ch-${chapters.length}',
+          index: chapters.length,
+          title: chTitle.isEmpty ? 'Chapter ${chapters.length + 1}' : chTitle,
+          paragraphs: const [],
+          sourceUrl: '$baseOrigin/works/$workId/chapters/$chapId?view_adult=true',
+          isDownloaded: false,
+          updatedAt: now,
+        ),
+      );
+    }
+    return chapters;
+  }
+
+  static List<String> _stripLandmarkAndNotes(String raw) {
+    return HtmlUtils.extractReadableParagraphs(raw, minLength: 1).where((p) {
+      final lower = p.toLowerCase();
+      return lower != 'chapter text' &&
+          lower != 'work text:' &&
+          lower != 'work text' &&
+          lower != 'chapter text:';
+    }).toList();
+  }
+
+  static String? _extractUserstuffFromScope(String scope) {
+    // Strip chapter/work author notes so only actual prose remains.
+    final withoutNotes = scope
+        .replaceAll(
+          RegExp(
+            r'''<div[^>]+class=["'][^"']*\bend\s+notes\b[^"']*["'][^>]*>[\s\S]*?</div>''',
+            caseSensitive: false,
+          ),
+          ' ',
+        )
+        .replaceAll(
+          RegExp(
+            r'''<div[^>]+class=["'][^"']*\bnotes\s+module\b[^"']*["'][^>]*>[\s\S]*?</div>''',
+            caseSensitive: false,
+          ),
+          ' ',
+        )
+        .replaceAll(
+          RegExp(
+            r'''<h3[^>]+class=["'][^"']*\blandmark\b[^"']*["'][^>]*>[\s\S]*?</h3>''',
+            caseSensitive: false,
+          ),
+          ' ',
+        );
+
+    final articleUserstuff = HtmlUtils.extractElementInnerHtml(
+          withoutNotes,
+          RegExp(
+            r'''<div[^>]+class=["'][^"']*\buserstuff\b[^"']*["'][^>]+role=["']article["'][^>]*>''',
+            caseSensitive: false,
+          ),
+        ) ??
+        HtmlUtils.extractElementInnerHtml(
+          withoutNotes,
+          RegExp(
+            r'''<div[^>]+role=["']article["'][^>]+class=["'][^"']*\buserstuff\b[^"']*["'][^>]*>''',
+            caseSensitive: false,
+          ),
+        );
+    return articleUserstuff ??
+        HtmlUtils.extractElementInnerHtml(
+          withoutNotes,
+          RegExp(
+            r'''<div[^>]+class=["'][^"']*\buserstuff\b[^"']*["'][^>]*>''',
+            caseSensitive: false,
+          ),
+        );
+  }
+
   @override
   ImportResult parseNovelHtml(String html, Uri uri) {
     final now = DateTime.now();
@@ -53,17 +286,21 @@ class OtwArchiveAdapter extends GenericHtmlSourceAdapter {
       r'''<h2[^>]+class=["'][^"']*\btitle\b[^"']*["'][^>]*>([\s\S]*?)</h2>''',
       caseSensitive: false,
     ).firstMatch(html);
-    final title = titleMatch != null
+    final rawTitle = titleMatch != null
         ? HtmlUtils.cleanText(titleMatch.group(1) ?? '')
         : (HtmlUtils.extractMeta(html, ['og:title']) ?? uri.host);
+    final title = HtmlUtils.cleanTitleSuffix(rawTitle, uri.host);
 
-    final authorMatch = RegExp(
+    final authorMatches = RegExp(
       r'''<a[^>]+rel=["']author["'][^>]*>([\s\S]*?)</a>''',
       caseSensitive: false,
-    ).firstMatch(html);
-    final author = authorMatch != null
-        ? HtmlUtils.cleanText(authorMatch.group(1) ?? '')
-        : 'Anonymous';
+    )
+        .allMatches(html)
+        .map((m) => HtmlUtils.cleanText(m.group(1) ?? ''))
+        .where((a) => a.isNotEmpty)
+        .toSet()
+        .toList();
+    final author = authorMatches.isNotEmpty ? authorMatches.join(', ') : 'Anonymous';
 
     final summaryFrag = HtmlUtils.extractElementInnerHtml(
       html,
@@ -74,7 +311,7 @@ class OtwArchiveAdapter extends GenericHtmlSourceAdapter {
     );
     final synopsis = summaryFrag != null
         ? HtmlUtils.extractReadableParagraphs(summaryFrag, minLength: 2)
-            .where((p) => p.toLowerCase() != 'summary:')
+            .where((p) => p.toLowerCase() != 'summary:' && p.toLowerCase() != 'summary')
             .join('\n\n')
         : (HtmlUtils.extractMeta(html, ['og:description', 'description']) ?? '');
 
@@ -90,35 +327,99 @@ class OtwArchiveAdapter extends GenericHtmlSourceAdapter {
 
     // Preserve the actual archive host & support /collections/<c>/works/<id>.
     final workIdMatch = RegExp(r'/works/(\d+)').firstMatch(uri.path);
-    final selectFrag = HtmlUtils.extractElementInnerHtml(
-      html,
-      RegExp(r'''<select[^>]+id=["']selected_id["'][^>]*>''',
-          caseSensitive: false),
-    );
+    final baseOrigin = '${uri.scheme}://${uri.host}';
     final chapters = <Chapter>[];
-    if (workIdMatch != null && selectFrag != null) {
-      final workId = workIdMatch.group(1)!;
-      final baseOrigin = '${uri.scheme}://${uri.host}';
-      for (final m in RegExp(
-        r'''<option[^>]+value=["'](\d+)["'][^>]*>([\s\S]*?)</option>''',
+
+    // 1. Check for Entire Work view (`?view_full_work=true`) with multiple
+    // `<div class="chapter" id="chapter-N">` sections already in the DOM.
+    final chaptersBlock = HtmlUtils.extractElementInnerHtml(
+      html,
+      RegExp(r'''<div[^>]+id=["']chapters["'][^>]*>''', caseSensitive: false),
+    );
+    if (chaptersBlock != null) {
+      final chOpenRe = RegExp(
+        r'''<div[^>]+class=["'][^"']*\bchapter\b[^"']*["'][^>]+id=["']chapter-(\d+)["'][^>]*>''',
         caseSensitive: false,
-      ).allMatches(selectFrag)) {
-        final chapId = m.group(1)!;
-        final chTitle = HtmlUtils.cleanText(m.group(2) ?? '');
-        chapters.add(
-          Chapter(
-            id: '$novelId-ch-${chapters.length}',
-            index: chapters.length,
-            title: chTitle.isEmpty ? 'Chapter ${chapters.length + 1}' : chTitle,
-            paragraphs: const [],
-            sourceUrl: '$baseOrigin/works/$workId/chapters/$chapId',
-            isDownloaded: false,
-            updatedAt: now,
-          ),
+      );
+      final chMatches = chOpenRe.allMatches(chaptersBlock).toList();
+      if (chMatches.length >= 2) {
+        for (var i = 0; i < chMatches.length; i++) {
+          final sliceStart = chMatches[i].start;
+          final sliceEnd =
+              i + 1 < chMatches.length ? chMatches[i + 1].start : chaptersBlock.length;
+          final slice = chaptersBlock.substring(sliceStart, sliceEnd);
+          final chHeading = RegExp(
+            r'''<h3[^>]+class=["'][^"']*\btitle\b[^"']*["'][^>]*>([\s\S]*?)</h3>''',
+            caseSensitive: false,
+          ).firstMatch(slice);
+          final chLink = chHeading != null
+              ? RegExp(r'''href=["']([^"']+)["']''', caseSensitive: false)
+                  .firstMatch(chHeading.group(1) ?? '')
+              : null;
+          final chTitle = chHeading != null
+              ? HtmlUtils.cleanText(chHeading.group(1) ?? '')
+              : 'Chapter ${i + 1}';
+          final frag = _extractUserstuffFromScope(slice);
+          final paras = frag != null ? _stripLandmarkAndNotes(frag) : const <String>[];
+          final rawHref = chLink?.group(1);
+          final chUrl = rawHref != null
+              ? (HtmlUtils.resolveUrl(uri, rawHref) ?? uri.toString())
+              : uri.toString();
+          chapters.add(
+            Chapter(
+              id: '$novelId-ch-${chapters.length}',
+              index: chapters.length,
+              title: chTitle.isEmpty ? 'Chapter ${chapters.length + 1}' : chTitle,
+              paragraphs: paras,
+              sourceUrl: withViewAdult(Uri.parse(chUrl)).toString(),
+              isDownloaded: paras.isNotEmpty,
+              updatedAt: now,
+            ),
+          );
+        }
+      }
+    }
+
+    // 2. Standard multi-chapter dropdown (`<select id="selected_id">`).
+    if (chapters.isEmpty && workIdMatch != null) {
+      final workId = workIdMatch.group(1)!;
+      final selectFrag = HtmlUtils.extractElementInnerHtml(
+        html,
+        RegExp(
+          r'''<select[^>]+id=["']selected_id["'][^>]*>''',
+          caseSensitive: false,
+        ),
+      );
+      if (selectFrag != null) {
+        for (final m in RegExp(
+          r'''<option[^>]+value=["'](\d+)["'][^>]*>([\s\S]*?)</option>''',
+          caseSensitive: false,
+        ).allMatches(selectFrag)) {
+          final chapId = m.group(1)!;
+          final chTitle = HtmlUtils.cleanText(m.group(2) ?? '');
+          chapters.add(
+            Chapter(
+              id: '$novelId-ch-${chapters.length}',
+              index: chapters.length,
+              title: chTitle.isEmpty ? 'Chapter ${chapters.length + 1}' : chTitle,
+              paragraphs: const [],
+              sourceUrl:
+                  '$baseOrigin/works/$workId/chapters/$chapId?view_adult=true',
+              isDownloaded: false,
+              updatedAt: now,
+            ),
+          );
+        }
+      }
+      // 3. Fallback: `/navigate` page passed directly.
+      if (chapters.isEmpty && uri.path.endsWith('/navigate')) {
+        chapters.addAll(
+          _parseNavigateChapters(html, uri, workId, novelId, now),
         );
       }
     }
 
+    // 4. Single-chapter work (or downloaded HTML work export).
     if (chapters.isEmpty) {
       final body = parseChapterHtml(html, uri);
       if (body.isEmpty) return super.parseNovelHtml(html, uri);
@@ -128,22 +429,26 @@ class OtwArchiveAdapter extends GenericHtmlSourceAdapter {
           index: 0,
           title: title,
           paragraphs: body,
-          sourceUrl: uri.toString(),
+          sourceUrl: withViewAdult(uri).toString(),
           isDownloaded: true,
           updatedAt: now,
         ),
       );
     }
 
+    final canonicalWorkUrl = workIdMatch != null
+        ? '$baseOrigin/works/${workIdMatch.group(1)}?view_adult=true'
+        : withViewAdult(uri).toString();
+
     return ImportResult(
       novel: Novel(
         id: novelId,
-        title: HtmlUtils.cleanTitleSuffix(title, uri.host),
-        author: author.isEmpty ? 'Anonymous' : author,
+        title: title,
+        author: author,
         synopsis: synopsis.isEmpty ? 'Imported from $uri' : synopsis,
         sourceKind: SourceKind.webNovel,
         sourceFormat: 'WEB',
-        sourceUrl: uri.toString(),
+        sourceUrl: canonicalWorkUrl,
         sourceName: sourceLabel,
         coverColorValue: 0xFF7A1C1C,
         tags: tags.toList(),
@@ -160,36 +465,21 @@ class OtwArchiveAdapter extends GenericHtmlSourceAdapter {
       html,
       RegExp(r'''<div[^>]+id=["']chapters["'][^>]*>''', caseSensitive: false),
     );
-    final scope = chaptersBlock ?? html;
-    // Prefer role="article" so author notes (<div class="notes module">) are skipped.
-    final articleUserstuff = HtmlUtils.extractElementInnerHtml(
-          scope,
-          RegExp(
-            r'''<div[^>]+class=["'][^"']*\buserstuff\b[^"']*["'][^>]+role=["']article["'][^>]*>''',
-            caseSensitive: false,
-          ),
-        ) ??
-        HtmlUtils.extractElementInnerHtml(
-          scope,
-          RegExp(
-            r'''<div[^>]+role=["']article["'][^>]+class=["'][^"']*\buserstuff\b[^"']*["'][^>]*>''',
-            caseSensitive: false,
-          ),
-        );
-    final frag = articleUserstuff ??
-        HtmlUtils.extractElementInnerHtml(
-          scope,
-          RegExp(
-            r'''<div[^>]+class=["'][^"']*\buserstuff\b[^"']*["'][^>]*>''',
-            caseSensitive: false,
-          ),
-        );
+    // Only fall back to scanning outside div#chapters if div#chapters is absent
+    // (avoids grabbing Summary or Author Notes blockquotes as chapter text).
+    if (chaptersBlock != null) {
+      final frag = _extractUserstuffFromScope(chaptersBlock);
+      if (frag != null) {
+        final paras = _stripLandmarkAndNotes(frag);
+        if (paras.isNotEmpty) return paras;
+      }
+      final direct = _stripLandmarkAndNotes(chaptersBlock);
+      if (direct.isNotEmpty) return direct;
+    }
+
+    final frag = _extractUserstuffFromScope(html);
     if (frag != null) {
-      final paras = HtmlUtils.extractReadableParagraphs(frag, minLength: 1)
-          .where((p) {
-        final lower = p.toLowerCase();
-        return lower != 'chapter text' && lower != 'work text:';
-      }).toList();
+      final paras = _stripLandmarkAndNotes(frag);
       if (paras.isNotEmpty) return paras;
     }
     return super.parseChapterHtml(html, uri);

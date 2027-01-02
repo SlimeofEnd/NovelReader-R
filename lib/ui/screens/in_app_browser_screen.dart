@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../models/novel.dart';
+import '../../services/ad_tracker_blocker.dart';
 import '../../services/html_utils.dart';
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
@@ -252,6 +253,205 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
   String _liveWebUrl = '';
   bool _savingChapter = false;
   WebViewController? _webViewCtrl;
+  int _blockedCount = 0;
+  final Set<String> _blockedHosts = <String>{};
+
+  bool get _isShieldUp =>
+      widget.controller.settings.isShieldUpForHost(_currentUrl);
+
+  void _recordBlocked(String rawHost) {
+    final host = AdTrackerBlocker.normalizeHost(rawHost);
+    if (host.isEmpty || !mounted) return;
+    setState(() {
+      _blockedCount++;
+      _blockedHosts.add(host);
+    });
+  }
+
+  void _toggleShield() {
+    final host = AdTrackerBlocker.normalizeHost(_currentUrl);
+    final nowUp = widget.controller.toggleShieldForHost(_currentUrl);
+    if (!mounted) return;
+    setState(() {
+      if (nowUp) {
+        _blockedCount = 0;
+        _blockedHosts.clear();
+      }
+    });
+    _showBrowserSnackBar(
+      host.isEmpty
+          ? (nowUp ? 'Shields UP · blocking ads & trackers' : 'Shields DOWN')
+          : (nowUp
+              ? 'Shields UP for $host'
+              : 'Shields DOWN for $host'),
+    );
+    if (_showingWebView && _webViewCtrl != null) {
+      unawaited(_webViewCtrl!.reload());
+    } else if (!(_currentPage?.isCatalogMode ?? false)) {
+      unawaited(_navigate(_currentUrl));
+    }
+  }
+
+  void _showShieldSheet(ReaderThemePalette palette) {
+    final host = AdTrackerBlocker.normalizeHost(_currentUrl);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: palette.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => ListenableBuilder(
+        listenable: widget.controller,
+        builder: (ctx, _) {
+          final isUp = widget.controller.settings.isShieldUpForHost(_currentUrl);
+          final globalOn = widget.controller.settings.adBlockEnabled;
+          final shieldColor = isUp ? const Color(0xFFD4A36A) : palette.mutedText;
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 38,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 16),
+                      decoration: BoxDecoration(
+                        color: palette.mutedText.withValues(alpha: 0.4),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      Icon(
+                        isUp ? Icons.shield_rounded : Icons.shield_outlined,
+                        size: 32,
+                        color: shieldColor,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              isUp ? 'Shields are UP' : 'Shields are DOWN',
+                              style: TextStyle(
+                                fontFamily: 'serif',
+                                fontSize: 20,
+                                fontWeight: FontWeight.w600,
+                                color: palette.text,
+                              ),
+                            ),
+                            Text(
+                              host.isEmpty ? 'All web sources' : host,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: palette.mutedText,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Switch(
+                        value: isUp,
+                        activeThumbColor: const Color(0xFFD4A36A),
+                        onChanged: (_) {
+                          Navigator.pop(ctx);
+                          _toggleShield();
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: palette.surfaceElevated,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: palette.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '$_blockedCount',
+                          style: TextStyle(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w700,
+                            color: shieldColor,
+                          ),
+                        ),
+                        Text(
+                          'Ads & trackers blocked on this session',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: palette.mutedText,
+                          ),
+                        ),
+                        if (_blockedHosts.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: _blockedHosts
+                                .take(8)
+                                .map(
+                                  (h) => Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: palette.surface,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: palette.border),
+                                    ),
+                                    child: Text(
+                                      h,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: palette.mutedText,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Block ads & trackers globally'),
+                    subtitle: Text(
+                      'Golden shield = UP, hollow shield = DOWN',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: palette.mutedText,
+                      ),
+                    ),
+                    value: globalOn,
+                    activeThumbColor: const Color(0xFFD4A36A),
+                    onChanged: (v) {
+                      widget.controller.updateSettings(
+                        widget.controller.settings.copyWith(adBlockEnabled: v),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
 
   bool get _isSavingChapter =>
       widget.saveToNovelId != null && widget.saveToChapterIndex != null;
@@ -297,14 +497,46 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
     super.dispose();
   }
 
+  Future<void> _injectShieldScript(String url) async {
+    final ctrl = _webViewCtrl;
+    if (ctrl == null) return;
+    if (!widget.controller.settings.isShieldUpForHost(url)) return;
+    final uri = Uri.tryParse(url);
+    try {
+      await ctrl.runJavaScript(AdTrackerBlocker.cosmeticAndInterceptorScript(uri));
+    } catch (_) {
+      // Ignore if page has not initialized a JS context yet.
+    }
+  }
+
   WebViewController _ensureWebViewController() {
     final existing = _webViewCtrl;
     if (existing != null) return existing;
     final ctrl = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setUserAgent(HtmlUtils.defaultHeaders['User-Agent'])
+      ..addJavaScriptChannel(
+        'NovelReaderShield',
+        onMessageReceived: (msg) {
+          _recordBlocked(msg.message);
+        },
+      )
       ..setNavigationDelegate(
         NavigationDelegate(
+          onNavigationRequest: (req) {
+            final pageUri = Uri.tryParse(_liveWebUrl);
+            final targetUri = Uri.tryParse(req.url);
+            if (targetUri != null &&
+                widget.controller.settings.isShieldUpForHost(_liveWebUrl) &&
+                AdTrackerBlocker.shouldBlockRequest(
+                  targetUri,
+                  pageUri: pageUri,
+                )) {
+              _recordBlocked(targetUri.host);
+              return NavigationDecision.prevent;
+            }
+            return NavigationDecision.navigate;
+          },
           onProgress: (progress) {
             if (!mounted) return;
             setState(() {
@@ -314,11 +546,18 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
           },
           onPageStarted: (url) {
             if (!mounted) return;
+            final prevHost = AdTrackerBlocker.normalizeHost(_liveWebUrl);
+            final nextHost = AdTrackerBlocker.normalizeHost(url);
             setState(() {
               _loading = true;
               _liveWebUrl = url;
               if (!_editingUrl) _urlCtrl.text = url;
+              if (prevHost != nextHost) {
+                _blockedCount = 0;
+                _blockedHosts.clear();
+              }
             });
+            unawaited(_injectShieldScript(url));
           },
           onUrlChange: (change) {
             final url = change.url;
@@ -330,6 +569,7 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
           },
           onPageFinished: (url) async {
             if (!mounted) return;
+            unawaited(_injectShieldScript(url));
             final canBack = await _webViewCtrl?.canGoBack() ?? false;
             final canFwd = await _webViewCtrl?.canGoForward() ?? false;
             if (!mounted) return;
@@ -666,9 +906,14 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
   }
 
   _BrowserPageState _parseHtmlPage(String html, Uri baseUri) {
-    final importRes = widget.controller.webImporter.parseHtmlEntry(html, baseUri);
+    final shieldUp =
+        widget.controller.settings.isShieldUpForHost(baseUri.toString());
+    final cleanHtml =
+        shieldUp ? AdTrackerBlocker.stripAdElementsFromHtml(html) : html;
+    final importRes =
+        widget.controller.webImporter.parseHtmlEntry(cleanHtml, baseUri);
     final detected = importRes.novel;
-    final rawLinks = HtmlUtils.extractLinks(html, baseUri);
+    final rawLinks = HtmlUtils.extractLinks(cleanHtml, baseUri);
 
     // Prioritize chapter/story links ahead of general navigation links.
     final novelLinks = <_ParsedLink>[];
@@ -683,6 +928,14 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
     );
     for (final l in rawLinks) {
       if (l.label.length < 3) continue;
+      if (shieldUp) {
+        final linkUri = Uri.tryParse(l.url);
+        if (linkUri != null &&
+            AdTrackerBlocker.shouldBlockRequest(linkUri, pageUri: baseUri)) {
+          _recordBlocked(linkUri.host);
+          continue;
+        }
+      }
       final item = _ParsedLink(label: l.label, url: l.url);
       if (chapterRe.hasMatch(l.url) || labelRe.hasMatch(l.label)) {
         novelLinks.add(item);
@@ -696,7 +949,9 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
         detected.chapters.isNotEmpty ? detected.chapters.first.paragraphs : const <String>[];
     final paragraphs = firstChapterParas.isNotEmpty
         ? firstChapterParas.take(18).toList()
-        : HtmlUtils.extractReadableParagraphs(html, minLength: 24).take(16).toList();
+        : HtmlUtils.extractReadableParagraphs(cleanHtml, minLength: 24)
+            .take(16)
+            .toList();
 
     return _BrowserPageState(
       url: baseUri.toString(),
@@ -704,7 +959,7 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
       detectedNovel: detected,
       paragraphs: paragraphs,
       links: links,
-      rawHtml: html,
+      rawHtml: cleanHtml,
     );
   }
 
@@ -1582,9 +1837,16 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
         );
         final page = _currentPage;
         final liveDetected = page?.detectedNovel;
-        final hasLiveEntry =
-            liveDetected != null && liveDetected.chapters.length >= 2;
+        final currentUri = Uri.tryParse(_currentUrl);
+        final isSingleWorkPage = liveDetected != null &&
+            liveDetected.chapters.length == 1 &&
+            liveDetected.chapters.first.paragraphs.isNotEmpty &&
+            currentUri != null &&
+            RegExp(r'/works/\d+').hasMatch(currentUri.path);
+        final hasLiveEntry = liveDetected != null &&
+            (liveDetected.chapters.length >= 2 || isSingleWorkPage);
         final isNovelDetail = page?.selectedCatalogItem != null || hasLiveEntry;
+        final isShieldUp = _isShieldUp;
         final isFav = widget.controller.isSourceFavoritedUrl(_currentUrl);
         final darkOnAccent = palette.accent.computeLuminance() > 0.35
             ? const Color(0xFF1A1510)
@@ -1694,14 +1956,29 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
                                   ),
                                   const SizedBox(width: 6),
                                   Tooltip(
-                                    message: 'Clean-room · no ad/tracker scripts',
-                                    child: Icon(
-                                      Icons.shield_outlined,
-                                      size: 17,
-                                      color: palette.accent,
+                                    message: isShieldUp
+                                        ? 'Shields UP · tap to turn off'
+                                        : 'Shields DOWN · tap to turn on',
+                                    child: InkWell(
+                                      customBorder: const CircleBorder(),
+                                      onTap: _toggleShield,
+                                      onLongPress: () =>
+                                          _showShieldSheet(palette),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(2),
+                                        child: Icon(
+                                          isShieldUp
+                                              ? Icons.shield_rounded
+                                              : Icons.shield_outlined,
+                                          size: 18,
+                                          color: isShieldUp
+                                              ? const Color(0xFFD4A36A)
+                                              : palette.mutedText,
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: 6),
                                   InkWell(
                                     onTap: () {
                                       if (_showingWebView && _webViewCtrl != null) {
@@ -1728,6 +2005,8 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
                                 Clipboard.setData(
                                     ClipboardData(text: _currentUrl));
                                 _showBrowserSnackBar('Copied URL to clipboard.');
+                              } else if (v == 'shields') {
+                                _showShieldSheet(palette);
                               } else if (v == 'add') {
                                 if (_showingWebView) {
                                   await _inspectCurrentWebViewDom();
@@ -1740,20 +2019,28 @@ class _InAppBrowserScreenState extends State<InAppBrowserScreen> {
                                 _openCatalogHome(_currentUrl);
                               }
                             },
-                            itemBuilder: (_) => const [
+                            itemBuilder: (_) => [
                               PopupMenuItem(
+                                value: 'shields',
+                                child: Text(
+                                  isShieldUp
+                                      ? 'Shields UP ($_blockedCount blocked)'
+                                      : 'Shields DOWN · manage',
+                                ),
+                              ),
+                              const PopupMenuItem(
                                 value: 'add',
                                 child: Text('Add Novel sheet'),
                               ),
-                              PopupMenuItem(
+                              const PopupMenuItem(
                                 value: 'external',
                                 child: Text('Open in system browser'),
                               ),
-                              PopupMenuItem(
+                              const PopupMenuItem(
                                 value: 'catalog',
                                 child: Text('Preview demo catalog'),
                               ),
-                              PopupMenuItem(
+                              const PopupMenuItem(
                                 value: 'copy',
                                 child: Text('Copy URL'),
                               ),

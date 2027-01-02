@@ -31,6 +31,7 @@ class BookCover extends StatelessWidget {
         ReadingStatus.completed => const Color(0xFFD4A36A),
         ReadingStatus.paused => const Color(0xFF8A857C),
         ReadingStatus.dropped => const Color(0xFFC15550),
+        ReadingStatus.none => const Color(0xFF6E6B66),
       };
 
   @override

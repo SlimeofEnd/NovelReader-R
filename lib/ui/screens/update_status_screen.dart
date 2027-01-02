@@ -25,6 +25,7 @@ class UpdateStatusScreen extends StatelessWidget {
         ReadingStatus.paused => 'Paused',
         ReadingStatus.marinating => 'Marinating',
         ReadingStatus.dropped => 'Dropped',
+        ReadingStatus.none => 'None',
       };
 
   @override

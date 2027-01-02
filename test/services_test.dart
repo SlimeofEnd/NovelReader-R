@@ -11,8 +11,11 @@ import 'package:novel_reader_r/models/novel.dart';
 import 'package:novel_reader_r/models/settings.dart';
 import 'package:novel_reader_r/models/source_item.dart';
 import 'package:novel_reader_r/models/stats.dart';
+import 'package:novel_reader_r/services/ad_tracker_blocker.dart';
+import 'package:novel_reader_r/services/adapters/fanfic_adapters.dart';
 import 'package:novel_reader_r/services/backup_service.dart';
 import 'package:novel_reader_r/services/dictionary_service.dart';
+import 'package:novel_reader_r/services/epub_exporter.dart';
 import 'package:novel_reader_r/services/epub_parser.dart';
 import 'package:novel_reader_r/services/extension_adapters.dart';
 import 'package:novel_reader_r/services/free_catalog_service.dart';
@@ -754,7 +757,7 @@ No stars broke through.
       expect(ao3Res.novel.chapters.length, 2);
       expect(
         ao3Res.novel.chapters.first.sourceUrl,
-        'https://archiveofourown.org/works/55/chapters/11',
+        'https://archiveofourown.org/works/55/chapters/11?view_adult=true',
       );
 
       // Generic TOC auto-sorts newest-first → Ch 1..3 and resolves relative coverUrl.
@@ -1642,7 +1645,7 @@ No stars broke through.
       expect(res.novel.sourceName, 'SquidgeWorld');
       expect(
         res.novel.chapters.first.sourceUrl,
-        'https://squidgeworld.org/works/55/chapters/101',
+        'https://squidgeworld.org/works/55/chapters/101?view_adult=true',
       );
 
       const chapterHtml = '''
@@ -1811,6 +1814,209 @@ No stars broke through.
         ),
         ['AsianFanfics paragraph.'],
       );
+    });
+  });
+
+  group('Phase 23: AO3 fixes, AdTrackerBlocker, EPUB export & multi-category', () {
+    test('OtwArchiveAdapter handles view_adult, single-chapter DOM, /navigate fallback, view_full_work, and 429 retry', () async {
+      expect(
+        OtwArchiveAdapter.withViewAdult(Uri.parse('https://archiveofourown.org/works/10057010')).toString(),
+        'https://archiveofourown.org/works/10057010?view_adult=true',
+      );
+      expect(
+        OtwArchiveAdapter.withViewAdult(Uri.parse('https://archiveofourown.org/tags/Fantasy/works')).toString(),
+        'https://archiveofourown.org/tags/Fantasy/works',
+      );
+
+      // Single-chapter work matching real AO3 2080878 DOM (no role="article" on inner div.userstuff).
+      const singleHtml = '''
+<html><body>
+  <h2 class="title heading">Starlight Note</h2>
+  <h3 class="byline heading"><a rel="author">Alice</a>, <a rel="author">Bob</a></h3>
+  <div class="summary module"><h3 class="heading">Summary:</h3><blockquote class="userstuff"><p>A short tale.</p></blockquote></div>
+  <div class="notes module"><h3 class="heading">Notes:</h3><blockquote class="userstuff"><p>Author note here.</p></blockquote></div>
+  <dd class="chapters">1/1</dd>
+  <div id="chapters" role="article">
+    <h3 class="landmark heading" id="work">Work Text:</h3>
+    <div class="userstuff"><p>First real sentence.</p><p>Second real sentence.</p></div>
+  </div>
+</body></html>''';
+      final importer = WebNovelImporter();
+      final singleRes = importer.parseHtmlEntry(
+        singleHtml,
+        Uri.parse('https://archiveofourown.org/works/2080878'),
+      );
+      expect(singleRes.novel.title, 'Starlight Note');
+      expect(singleRes.novel.author, 'Alice, Bob');
+      expect(singleRes.novel.synopsis, 'A short tale.');
+      expect(singleRes.novel.chapters.single.paragraphs, [
+        'First real sentence.',
+        'Second real sentence.',
+      ]);
+
+      // view_full_work=true extraction.
+      const fullHtml = '''
+<html><body>
+  <h2 class="title heading">Long Voyage</h2>
+  <div id="chapters">
+    <div class="chapter" id="chapter-1">
+      <div class="chapter preface group"><h3 class="title"><a href="/works/55/chapters/101">Chapter 1</a>: Harbor</h3></div>
+      <div class="notes module"><blockquote class="userstuff"><p>Ch1 note.</p></blockquote></div>
+      <div class="userstuff module" role="article"><h3 class="landmark heading">Chapter Text</h3><p>Harbor dawn.</p></div>
+    </div>
+    <div class="chapter" id="chapter-2">
+      <div class="chapter preface group"><h3 class="title"><a href="/works/55/chapters/102">Chapter 2</a>: Open Sea</h3></div>
+      <div class="userstuff module" role="article"><p>Sails filled.</p></div>
+    </div>
+  </div>
+</body></html>''';
+      final fullRes = importer.parseHtmlEntry(
+        fullHtml,
+        Uri.parse('https://archiveofourown.org/works/55?view_full_work=true'),
+      );
+      expect(fullRes.novel.chapters.length, 2);
+      expect(fullRes.novel.chapters[0].paragraphs, ['Harbor dawn.']);
+      expect(fullRes.novel.chapters[1].paragraphs, ['Sails filled.']);
+      expect(fullRes.novel.chapters[0].sourceUrl, contains('view_adult=true'));
+
+      // /navigate fallback + HTTP 429 retry via MockClient.
+      var attempts = 0;
+      final mockClient = MockClient((req) async {
+        expect(req.url.host, 'archiveofourown.org');
+        if (req.url.path == '/works/99') {
+          expect(req.url.queryParameters['view_adult'], 'true');
+          attempts++;
+          if (attempts == 1) {
+            return http.Response('Retry later', 429, headers: {'retry-after': '1'});
+          }
+          return http.Response(
+            '<html><body><h2 class="title">Nav Work</h2><dd class="chapters">2/2</dd><div id="chapters"><div class="userstuff"><p>Opening text.</p></div></div></body></html>',
+            200,
+          );
+        }
+        if (req.url.path == '/works/99/navigate') {
+          return http.Response(
+            '<ol class="chapter index group"><li><a href="/works/99/chapters/1001">1. Start</a></li><li><a href="/works/99/chapters/1002">2. End</a></li></ol>',
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+      const adapter = OtwArchiveAdapter();
+      final navRes = await adapter.fetchNovel(
+        Uri.parse('https://archiveofourown.org/works/99'),
+        mockClient,
+      );
+      expect(attempts, 2);
+      expect(navRes.novel.chapters.length, 2);
+      expect(navRes.novel.chapters[0].sourceUrl,
+          'https://archiveofourown.org/works/99/chapters/1001?view_adult=true');
+
+      // Archive-locked work raises an honest error message.
+      final lockedClient = MockClient(
+        (_) async => http.Response(
+          '<html><body><p>This work is only available to registered users of the archive.</p></body></html>',
+          200,
+        ),
+      );
+      await expectLater(
+        adapter.fetchNovel(Uri.parse('https://archiveofourown.org/works/77'), lockedClient),
+        throwsA(isA<ImportException>().having((e) => e.message, 'message', contains('archive-locked'))),
+      );
+    });
+
+    test('AdTrackerBlocker blocks ad/tracker hosts, preserves first-party, strips ad HTML, and persists per-site shield state', () {
+      final ao3 = Uri.parse('https://archiveofourown.org/works/2080878');
+      expect(AdTrackerBlocker.shouldBlockRequest(Uri.parse('https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js'), pageUri: ao3), isTrue);
+      expect(AdTrackerBlocker.shouldBlockRequest(Uri.parse('https://www.google-analytics.com/analytics.js'), pageUri: ao3), isTrue);
+      expect(AdTrackerBlocker.shouldBlockRequest(Uri.parse('https://cdn.exoclick.com/pop.js'), pageUri: ao3), isTrue);
+      expect(AdTrackerBlocker.shouldBlockRequest(Uri.parse('https://archiveofourown.org/works/2080878/chapters/1'), pageUri: ao3), isFalse);
+      expect(AdTrackerBlocker.shouldBlockRequest(Uri.parse('https://example.org/assets/gtag/js?id=1'), pageUri: ao3), isTrue);
+
+      const dirty = '<p>Chapter line.</p><ins class="adsbygoogle" data-ad-slot="123"></ins><div id="div-gpt-ad-1">ad</div><p>Next line.</p>';
+      final cleaned = AdTrackerBlocker.stripAdElementsFromHtml(dirty);
+      expect(cleaned, isNot(contains('adsbygoogle')));
+      expect(cleaned, isNot(contains('div-gpt-ad-1')));
+      expect(cleaned, contains('Chapter line.'));
+      expect(cleaned, contains('Next line.'));
+
+      const settings = ReaderSettings();
+      expect(settings.isShieldUpForHost('https://archiveofourown.org/works/1'), isTrue);
+      final paused = settings.copyWith(adBlockDisabledHosts: ['archiveofourown.org']);
+      final restored = ReaderSettings.fromJson(paused.toJson());
+      expect(restored.isShieldUpForHost('https://www.archiveofourown.org/'), isFalse);
+      expect(restored.isShieldUpForHost('https://www.royalroad.com/'), isTrue);
+    });
+
+    test('EpubExporter produces valid EPUB 3 bytes that round-trip through EpubParser', () {
+      const novel = Novel(
+        id: 'exp-1',
+        title: 'Salt & Lanterns',
+        author: 'A. Writer',
+        synopsis: 'A voyage across <foggy> waters.',
+        chapters: [
+          Chapter(
+            id: 'c1',
+            index: 0,
+            title: 'Chapter 1: Harbor',
+            paragraphs: ['Rain fell softly.', '"Ready?" she asked & smiled.'],
+          ),
+          Chapter(
+            id: 'c2',
+            index: 1,
+            title: 'Chapter 2: Reef',
+            paragraphs: ['The compass spun north.'],
+          ),
+        ],
+      );
+      final bytes = const EpubExporter().exportToBytes(novel);
+      final parsed = const EpubParser().parseBytes(bytes);
+      expect(parsed.title, 'Salt & Lanterns');
+      expect(parsed.author, 'A. Writer');
+      expect(parsed.chapters.length, 2);
+      expect(parsed.chapters.first.paragraphs, contains('Rain fell softly.'));
+      expect(parsed.chapters.first.paragraphs, contains('"Ready?" she asked & smiled.'));
+    });
+
+    test('Novel multi-category, deleteCategory cleanup, setCustomNovelOrder, and toggleShieldForHost', () {
+      // Backwards compatibility with legacy single categoryId JSON.
+      final legacy = Novel.fromJson({
+        'id': 'legacy-1',
+        'title': 'Legacy Book',
+        'author': 'Author',
+        'synopsis': '',
+        'chapters': const [],
+        'categoryId': 'cat-a',
+      });
+      expect(legacy.effectiveCategoryIds, ['cat-a']);
+      expect(legacy.isInCategory('cat-a'), isTrue);
+
+      final ctrl = AppController(storage: StorageService(backend: InMemoryStorageBackend()));
+      ctrl.addCategory('AO3');
+      ctrl.addCategory('Favorites');
+      final cat1 = ctrl.categories[ctrl.categories.length - 2].id;
+      final cat2 = ctrl.categories.last.id;
+      ctrl.addImportedNovel(legacy);
+      ctrl.updateNovelCategories([legacy.id], [cat1, cat2]);
+      expect(ctrl.novelById(legacy.id)!.effectiveCategoryIds, [cat1, cat2]);
+
+      ctrl.deleteCategory(cat1);
+      expect(ctrl.novelById(legacy.id)!.effectiveCategoryIds, [cat2]);
+      expect(ctrl.novelById(legacy.id)!.categoryId, cat2);
+
+      // Shield toggle persists per host.
+      expect(ctrl.toggleShieldForHost('https://archiveofourown.org/'), isFalse);
+      expect(ctrl.settings.isShieldUpForHost('archiveofourown.org'), isFalse);
+      expect(ctrl.toggleShieldForHost('https://archiveofourown.org/'), isTrue);
+      expect(ctrl.settings.isShieldUpForHost('archiveofourown.org'), isTrue);
+
+      // Custom shelf order updates atomically.
+      const n2 = Novel(id: 'ord-2', title: 'Second', author: 'B', synopsis: '', chapters: []);
+      ctrl.addImportedNovel(n2);
+      ctrl.setCustomNovelOrder([n2.id, legacy.id]);
+      expect(ctrl.novelById(n2.id)!.customOrder, 0);
+      expect(ctrl.novelById(legacy.id)!.customOrder, 1);
+      ctrl.dispose();
     });
   });
 }

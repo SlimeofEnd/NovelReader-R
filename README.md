@@ -19,7 +19,8 @@ A clean-room, offline-first, cross-platform novel, ebook, and read-aloud reader 
   - **9 Paper Themes + 11 Textures:** `Light`, `Sage`, `Sepia`, `Dark`, `Void`, `True Black (AMOLED)`, `E-ink`, `System`, and `Custom` colors + procedural asset-free canvas textures (`Dusk`, `Midnight`, `Slate`, `Ember`, `Forest`, `Rose`, `Vignette`, `Cream`, `Parchment`, `Paper`, `Linen`) with automatic foreground contrast safety.
   - **Typography, Layout & Page Effects:** 6 font options (`Newsreader`, `Lora`, `Georgia`, `Clean Sans`, `Humanist`, `Mono`), `12–36 pt` size, tight/normal/loose/custom spacing & margins, drop cap, italic dialogue, paragraph indent, RTL directionality, `Slide`/`Curl`/`Fade`/`Cover` page effects with optional haptic feedback, keyboard shortcuts on desktop/web, and a 3-tab `Display` bottom sheet (`Text` | `Look` | `Reading`).
   - **4 Reading Modes & Inline Listening Dock:** `Scroll`, `Pages`, `Paper Curl`, and wide-screen `Dual Page`, preserving paragraph position across modes, `Auto-turn` pacing, **Speed Read (RSVP)** dialog, **inline TTS mini-player dock**, and the new **Translate this chapter** sheet (BYOK AI / Offline, Polish, Summarize, Glossary, Instructions).
-  - **Book Detail & Clean-Room Browser:** Blurred-cover `NovelDetailScreen` + `...` More Menu bento sheet, embedded Chromium/WebKit WebView on Android/iOS with 34-selector Readability chapter prose extraction + automatic WebView chapter fallback + manual `Save chapter` mode, multi-source live search (`Gutendex`, `Syosetu`, `Standard Ebooks`, `Kakuyomu`), and empty fresh installs.
+  - **Book Detail & Clean-Room Browser:** Blurred-cover `NovelDetailScreen` + `...` More Menu bento sheet, embedded Chromium/WebKit WebView on Android/iOS with clean-room FanFicFare-compatible site adapters (upgraded `OtwArchiveAdapter` for AO3 `?view_adult=true`, `/navigate` fallback, `view_full_work=true`, HTTP `429` handling), **interactive Ad & Tracker Blocker Shield** (golden solid shield = UP, hollow outlined shield = DOWN, per-site toggle, live blocked tracker report, cosmetic CSS + `fetch`/`XHR` blocking), multi-source live search (`Gutendex`, `Syosetu`, `Standard Ebooks`, `Kakuyomu`), and empty fresh installs.
+  - **Shelf Organization & EPUB Export:** Long-press book options sheet (`Bookmarks`/`Notebook` bento cards, 6-circle `READING STATUS` incl. `Marinate` & `None`, quick actions), 3-column `Arrange shelf` grid (hold-drag OR tap-two-to-swap w/ rank badges), multi-select `Add to category` checkboxes, folder grouping, and pure-Dart **EPUB 3 export** (`Save as EPUB`).
 - **Audio / Read-Aloud & Ambience:**
   - Real cross-platform TTS via `flutter_tts` (`NativeTtsBridge`) on Android, iOS (`AVAudioSession` playback category), macOS, Windows, and Web SpeechSynthesis (Linux & headless tests fall back cleanly to `SimulatedTtsEngine`).
   - Cover-tinted Listening player with live word-by-word & paragraph highlighting, `0.75×–3.0×` speed slider, `0–1500 ms` paragraph pause control, real OS/browser **Device voices** + voice profiles (language/gender filters, zero "Pro" lock), **per-character voice mapping by alias** + "Same voice for everyone" toggle.
@@ -44,7 +45,7 @@ A clean-room, offline-first, cross-platform novel, ebook, and read-aloud reader 
 ## Documentation & Process Records
 
 - [docs/SPEC.md](docs/SPEC.md) — Clean-room functional specification
-- [docs/FEATURE_PARITY.md](docs/FEATURE_PARITY.md) — 124-item parity matrix with verification status
+- [docs/FEATURE_PARITY.md](docs/FEATURE_PARITY.md) — 138-item parity matrix with verification status
 - [docs/RECREATION_LOG.md](docs/RECREATION_LOG.md) — Chronological log of research, implementation, verification, and visual QA fixes
 - [SKILL.md](SKILL.md) — Repository architecture, clean-room rules, and feature workflow
 
@@ -91,16 +92,16 @@ packaging/
   windows/installer.iss       # Inno Setup 6 Windows installer script
 lib/
   main.dart                   # Entry point & dynamic Material 3 theme wiring
-  models/                     # Novel, annotations, settings, stats, backup models
-  services/                   # Pure-Dart parsers, importer, search, TTS (native+sim), sync (AES-256-GCM), sharded storage, translation, recap, backup, gamification
+  models/                     # Novel (multi-category, ReadingStatus.none), annotations, settings (shield state), stats, backup
+  services/                   # Pure-Dart EPUB import/export, TXT, importer + fanfic adapters, AdTrackerBlocker, search, TTS, sync, storage, translation, recap, backup, gamification
   state/app_controller.dart   # Central ChangeNotifier state orchestration
   theme/app_theme.dart        # 9 paper themes & accent swatches
   ui/
     home_shell.dart           # Customizable floating dock, + FAB, & circular-cover mini-player
-    screens/                  # Library, Discover, Browser, Detail, Reader, Listening, Notebook/Vocab, Stats, Achievements, Sync, Settings
-    widgets/                  # BookCover, ImportSheet, ReaderBackground, ReaderDisplaySheet, ReaderTranslateSheet, WebViewHtmlLoader
+    screens/                  # Library, Discover, Browser (w/ Shield), Detail, Reader, Listening, Notebook/Vocab, Stats, Achievements, Sync, Settings
+    widgets/                  # BookCover, CategoryPickerSheet, ImportSheet, ReaderBackground, ReaderDisplaySheet, ReaderTranslateSheet, WebViewHtmlLoader
 test/
-  services_test.dart          # 36 unit tests covering services, scraping, sync, storage, TTS, rewards, reader settings, & edge cases
+  services_test.dart          # 46 unit tests covering services, AO3/fanfic scraping, AdTrackerBlocker, EPUB export, sync, storage, TTS, rewards, & edge cases
   widget_test.dart            # Integration test traversing core UI flows
 ```
 
@@ -108,8 +109,8 @@ test/
 
 ## Verification Summary
 
-- **Automated tests:** `37/37` passing (`flutter test` covering EPUB/TXT/URL import, Readability chapter extraction, search APIs, translation/summarization, spoiler-free recap, TTS/voices/sleep timer, sharded storage migration/GC, AES-256-GCM encrypted sync, daily check-in rewards, unlimited batch downloads & cancel, backup safety, 9×9 ranks, 55 badges, `v1.4.0` reader settings/contrast helper, plus end-to-end widget test at `412×915`).
+- **Automated tests:** `47/47` passing (`flutter test` covering EPUB import & EPUB 3 export round-trip, TXT/URL import, Readability & FanFicFare-compatible site adapters incl. AO3 `view_adult`/`navigate`/`view_full_work`/`429`, `AdTrackerBlocker` & per-site shield persistence, multi-category & custom shelf reorder, search APIs, translation/summarization, spoiler-free recap, TTS/voices/sleep timer, sharded storage migration/GC, AES-256-GCM encrypted sync, daily check-in rewards, unlimited batch downloads & cancel, backup safety, 9×9 ranks, 55 badges, `v1.4.0` reader settings/contrast helper, plus end-to-end widget test at `412×915`).
 - **Static analysis:** `flutter analyze --no-fatal-infos` — 0 errors, 0 warnings.
-- **Web build:** `flutter build web --release` succeeded (JS release bundle verified; upstream `flutter_tts 4.2.5` emits 3 WASM dry-run warnings).
-- **Visual QA:** Verified on mobile (`412×880`) in headless Chrome via Flutter Web with zero console errors across Library, Daily check-in reward sheet, Discover `POPULAR GENRES`, and `Cross-device sync` screen (plus Reader/NovelDetail/Settings from prior phases).
+- **Web build:** `flutter build web --release` succeeded (`67.9s`; JS release bundle verified; upstream `flutter_tts 4.2.5` emits 3 WASM dry-run warnings).
+- **Visual QA:** Verified on mobile (`412×880`) in headless Chrome via Flutter Web with zero `RenderFlex` overflows or app console exceptions across Browser golden/hollow Shield toggle + Shields sheet, Library long-press options sheet, 3-column `Arrange shelf` grid with swap, and multi-select `Add to category` sheet.
 - **CI Installers:** Built on GitHub Actions across `ubuntu-latest`, `windows-latest`, and `macos-latest` (Android APKs/AAB, Windows Setup `.exe`/portable `.zip`, Linux `AppImage`/`.deb`/`.tar.gz`, iOS unsigned `.ipa`, Web `.zip`).

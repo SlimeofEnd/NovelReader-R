@@ -327,6 +327,29 @@ User reported chapter scraping was failing and referenced FanFicFare's public `S
 - **Clean-room exclusions:** Removed/dead sites, test stubs (`test1–4.com`), pirate aggregators (`novelfull`, `novelonlinefull`, `novelall`), and explicitly adult/NSFW-only sites were intentionally omitted from dedicated adapters.
 - **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings in all modified/new files), `flutter test` (**43/43 passed**, incl. nested-div regression test and synthetic HTML fixture tests for OTW clones, XenForo `#post` isolation, eFiction, FFN, Wattpad, FIMFiction, TTH, Quotev, Ficbook, FanFiktion.de, SpiritFanfiction, and AsianFanfics), and `flutter build web --release` (`74.1s`).
 
+---
+
+## Phase 23 — AO3 Scraping Fixes, Browser Ad/Tracker Shield, EPUB Export & Library Sheets (2027-01-02)
+
+Addressed the user's report of broken `archiveofourown.org` scraping, request for a golden/hollow ad & tracker blocker shield inside the in-app browser, and four new original-app reference screenshots (`mqtoqe`, `z77ljz`, `h4ebrc`, `n1g4q2`).
+
+### Changes Implemented
+1. **AO3 / OTW Archive Scraping Fixes ([fanfic_adapters.dart](../lib/services/adapters/fanfic_adapters.dart), [app_controller.dart](../lib/state/app_controller.dart), [in_app_browser_screen.dart](../lib/ui/screens/in_app_browser_screen.dart)):**
+   - Inspected live AO3 DOM (`works/2080878` single-chapter and `works/10057010` 188-chapter work): real single-chapter works place `role="article"` on `<div id="chapters">` rather than inner `<div class="userstuff">`, and soft content-warning gates require AO3's public `?view_adult=true` query parameter.
+   - Overrode `fetchNovel` and `fetchChapter` in `OtwArchiveAdapter` to append `?view_adult=true`, raise timeout from `12s` to `25s`, handle HTTP `429` with a single `Retry-After` retry (capped at `5s`) plus early-exit in `downloadChaptersBatch`, detect archive-locked works cleanly, fall back to `/works/<id>/navigate` when `select#selected_id` is absent, parse `?view_full_work=true` multi-chapter `<div class="chapter" id="chapter-N">` sections, join multiple `<a rel="author">` tags, and strip notes/landmark headings.
+   - Updated `InAppBrowserScreen`'s `isNovelDetail` check so single-chapter `/works/\d+` pages with prose show **Add to Library** instead of **Favorited source**.
+2. **Ad & Tracker Blocker Shield ([ad_tracker_blocker.dart](../lib/services/ad_tracker_blocker.dart), [settings.dart](../lib/models/settings.dart), [in_app_browser_screen.dart](../lib/ui/screens/in_app_browser_screen.dart)):**
+   - Created pure-Dart `AdTrackerBlocker` with a curated third-party ad network, pop-under, and analytics domain blocklist plus path heuristics (never blocking first-party site requests).
+   - Added interactive shield icon inside the top URL pill bar: **golden solid shield** (`Icons.shield_rounded`, `#D4A36A`) when UP, **hollow outlined shield** (`Icons.shield_outlined`) when DOWN; single tap toggles per-host (persisted via `adBlockEnabled` & `adBlockDisabledHosts`), long-press or menu opens the Shields sheet with live blocked counter, blocked hosts, and global toggle.
+   - Wired `NavigationDelegate.onNavigationRequest` blocking, injected cosmetic CSS + `fetch`/`XHR` interceptor JS reporting via `NovelReaderShield` channel, and stripped ad containers/links in desktop/web HTML preview mode.
+3. **Pure-Dart EPUB 3 Exporter ([epub_exporter.dart](../lib/services/epub_exporter.dart)):**
+   - Emits valid EPUB 3 archives (`mimetype` stored first, `container.xml`, `content.opf`, `nav.xhtml`, `toc.ncx`, `style.css`, XML-escaped XHTML chapters) using `package:archive`, saved via `FilePicker.saveFile`.
+4. **Screenshots 1–3 UI Parity ([library_screen.dart](../lib/ui/screens/library_screen.dart), [category_picker_sheet.dart](../lib/ui/widgets/category_picker_sheet.dart), [novel.dart](../lib/models/novel.dart)):**
+   - **Screenshot 1 (`_showNovelOptionsSheet`):** Long-press on a shelf cover opens the dark rounded options sheet with thumbnail/title/chapter count/share button, `Bookmarks` & `Notebook` bento cards, 6-circle `READING STATUS` picker (`Reading`, `Marinate`, `Plan`, `Finished`, `Dropped`, `None`), and 8 action rows (`Select`, `Arrange...`, `Mark all read`, `Download all`, `Save as EPUB`, `Add to category`, `Add to folder...`, `Edit details`). Added `ReadingStatus.none` cleanly across switches.
+   - **Screenshot 2 (`_showArrangeSheet`):** Replaced list sheet with a 3-column cover grid modal featuring dark bottom-left rank badges (`1`, `2`, ...), long-press drag-and-drop AND tap-two-covers-to-swap, and golden pill `Done` committing atomically via `setCustomNovelOrder`.
+   - **Screenshot 3 (`showAddToCategorySheet`):** Added multi-category `Novel.categoryIds` (backwards-compatible with legacy `categoryId`) and shared multi-select bottom sheet with gold `Done`, warm accent dot bullets, square checkboxes (gold filled w/ dark check), and `+ New category`. Reused by `NovelDetailScreen`.
+- **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings), `flutter test` (**47/47 passed**), `flutter build web --release` (`67.9s`), and mobile `412×880` visual QA (`final_step_74.png`, zero `RenderFlex` overflows or app console exceptions; verified golden→hollow→golden shield toggle, Shields sheet, Arrange shelf swap 1↔2, Novel Options sheet, and Add to category checkboxes). Live AO3 probe returned HTTP `429`, confirming throttling protection.
+
 
 
 

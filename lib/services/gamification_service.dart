@@ -169,7 +169,11 @@ class GamificationService {
     final hiddenIds =
         categories.where((c) => c.isHidden).map((c) => c.id).toSet();
     return novels
-        .where((n) => !n.isRemoved && (n.categoryId == null || !hiddenIds.contains(n.categoryId)))
+        .where(
+          (n) =>
+              !n.isRemoved &&
+              !n.effectiveCategoryIds.any((id) => hiddenIds.contains(id)),
+        )
         .toList();
   }
 
