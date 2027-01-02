@@ -859,7 +859,7 @@ class SettingsScreen extends StatelessWidget {
               palette: palette,
               onTap: () {
                 final summary =
-                    'NovelReader-R 1.5.1 · titles=${controller.activeNovels.length} · theme=${s.themePreset.name} · mode=${s.readingMode.name} · tex=${s.readerBackgroundTexture}';
+                    'NovelReader-R 1.5.2 · titles=${controller.activeNovels.length} · theme=${s.themePreset.name} · mode=${s.readingMode.name} · tex=${s.readerBackgroundTexture}';
                 Clipboard.setData(ClipboardData(text: summary));
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Diagnostic summary copied to clipboard.')),
@@ -873,11 +873,11 @@ class SettingsScreen extends StatelessWidget {
               palette: palette,
               onTap: () => _showInfoDialog(
                 context,
-                'What\'s New · v1.5.1 (Clean-Room)',
-                '• Fixed nested-<div> chapter drop bug in HtmlUtils plus script-tag safety, inline punctuation spacing, query-param TOCs (?chapter=), and WebView hydration content checks.\n'
-                    '• Added clean-room adapters covering active general-audience FanFicFare-supported sites: OTW-Archive clones (AO3, SquidgeWorld, Ad Astra, CFA, Superlove), XenForo threadmarks (SpaceBattles, Sufficient Velocity, QQ, AlternateHistory, The Sietch w/ #post isolation), 33+ eFiction archives, FanFiction.Net/FictionPress, FIMFiction, Wattpad, TTH, Quotev, and 27 table-driven sites.\n'
-                    '• Compact expandable Library scope switcher pill that smoothly elongates on tap.\n'
-                    '• Native Free classics (Project Gutenberg / Gutendex), Free audiobooks (LibriVox / Internet Archive), Free comics (Pepper&Carrot CC BY 4.0 + vertical ComicReaderScreen), Free comic sites sheet, Browse the web row, and in-app opening for all 6 public-domain libraries.',
+                'What\'s New · v1.5.2 (Clean-Room)',
+                '• Upgraded Archive of Our Own (AO3) scraping (?view_adult=true, /navigate fallback, ?view_full_work=true, multi-author parsing, HTTP 429 retry & batch early-exit, single-chapter detection).\n'
+                    '• Added interactive Ad & Tracker Blocker Shield inside the in-app browser (golden solid shield = UP, hollow = DOWN, per-site toggle, live blocked tracker sheet, cosmetic CSS & request blocking).\n'
+                    '• Modular Source Plugin architecture with 184 built-in plugins across EN, ZH (19), and JA (7), including MediaWiki (Baka-Tsuki, Wikisource), WordPress/Madara/Blogspot, Novel CMS/MTL, and Public Domain/EPUB portals — plus a Source Plugins manager with custom JSON manifest import.\n'
+                    '• Redesigned Library long-press options sheet (6-circle Reading Status incl. None), 3-column Arrange shelf grid (drag or tap-to-swap), multi-category Add to category checkboxes, and pure-Dart EPUB 3 export (Save as EPUB).',
               ),
             ),
             _row(
@@ -907,7 +907,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Version 1.5.1 · Clean-Room Edition',
+                    'Version 1.5.2 · Clean-Room Edition',
                     style: TextStyle(
                       fontFamily: 'monospace',
                       fontSize: 11.5,
