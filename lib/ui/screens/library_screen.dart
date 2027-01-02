@@ -54,6 +54,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   String? _categoryFilter;
   String _query = '';
   bool _searching = false;
+  bool _scopeSwitcherExpanded = false;
   bool _multiSelect = false;
   bool _downloadedOnly = false;
   bool _hideFinished = false;
@@ -708,63 +709,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        color: palette.surface,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: palette.border),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (final opt in const [
-                            (ShelfFilter.all, Icons.auto_stories_rounded, 'All'),
-                            (
-                              ShelfFilter.webNovels,
-                              Icons.public_rounded,
-                              'Web novels'
-                            ),
-                            (ShelfFilter.books, Icons.menu_book_rounded, 'Books'),
-                          ])
-                            Tooltip(
-                              message: opt.$3,
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(18),
-                                onTap: () => setState(() {
-                                  _filter = opt.$1;
-                                  _categoryFilter = null;
-                                }),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: _filter == opt.$1 &&
-                                            _categoryFilter == null
-                                        ? (palette.isDark
-                                            ? const Color(0xFFEEE8DF)
-                                            : palette.text)
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(18),
-                                  ),
-                                  child: Icon(
-                                    opt.$2,
-                                    size: 16,
-                                    color: _filter == opt.$1 &&
-                                            _categoryFilter == null
-                                        ? (palette.isDark
-                                            ? const Color(0xFF1A1510)
-                                            : palette.background)
-                                        : palette.mutedText,
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
+                    _buildScopeSwitcherPill(palette),
                     const SizedBox(width: 8),
                     Container(width: 1, height: 22, color: palette.border, margin: const EdgeInsets.symmetric(vertical: 9)),
                     const SizedBox(width: 8),
@@ -1968,7 +1913,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 borderRadius: BorderRadius.circular(24),
               ),
             ),
-            onPressed: () => showPublicDomainLibrariesSheet(context, palette),
+            onPressed: () =>
+                showPublicDomainLibrariesSheet(context, c, palette),
             icon: Icon(Icons.public_rounded, color: palette.text, size: 17),
             label: Text(
               'Browse free libraries',
@@ -1976,6 +1922,122 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildScopeSwitcherPill(ReaderThemePalette palette) {
+    const options = <(ShelfFilter, IconData, String)>[
+      (ShelfFilter.all, Icons.auto_stories_rounded, 'All'),
+      (ShelfFilter.webNovels, Icons.public_rounded, 'Web novels'),
+      (ShelfFilter.books, Icons.menu_book_rounded, 'Books'),
+    ];
+    final currentOpt = options.firstWhere(
+      (o) => o.$1 == _filter,
+      orElse: () => options.first,
+    );
+    final selectedBg =
+        palette.isDark ? const Color(0xFFEEE8DF) : palette.text;
+    final selectedFg =
+        palette.isDark ? const Color(0xFF1A1510) : palette.background;
+
+    return Material(
+      color: palette.surface,
+      shape: StadiumBorder(side: BorderSide(color: palette.border)),
+      clipBehavior: Clip.antiAlias,
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.centerLeft,
+        child: _scopeSwitcherExpanded
+            ? Padding(
+                padding: const EdgeInsets.all(3),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final opt in options)
+                      Tooltip(
+                        message: opt.$3,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(18),
+                          onTap: () => setState(() {
+                            _filter = opt.$1;
+                            _categoryFilter = null;
+                            _scopeSwitcherExpanded = false;
+                          }),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: currentOpt.$1 == opt.$1 &&
+                                      _categoryFilter == null
+                                  ? selectedBg
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  opt.$2,
+                                  size: 16,
+                                  color: currentOpt.$1 == opt.$1 &&
+                                          _categoryFilter == null
+                                      ? selectedFg
+                                      : palette.mutedText,
+                                ),
+                                if (currentOpt.$1 == opt.$1 &&
+                                    _categoryFilter == null) ...[
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    opt.$3,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: selectedFg,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              )
+            : Tooltip(
+                message: 'Shelf scope: ${currentOpt.$3} (tap to expand)',
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () => setState(() => _scopeSwitcherExpanded = true),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          currentOpt.$2,
+                          size: 17,
+                          color: palette.text,
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.unfold_more_rounded,
+                          size: 14,
+                          color: palette.mutedText,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
       ),
     );
   }

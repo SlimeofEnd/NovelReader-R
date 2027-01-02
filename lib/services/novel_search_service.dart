@@ -138,12 +138,40 @@ class NovelSearchService {
     }
   }
 
+  /// Browses popular Project Gutenberg books (or searches within [language])
+  /// via the official public Gutendex JSON API.
+  Future<List<SearchNovelResult>> browseGutendex({
+    String query = '',
+    String language = 'en',
+    int limit = 24,
+  }) async {
+    final params = <String, String>{};
+    if (language.trim().isNotEmpty) {
+      params['languages'] = language.trim();
+    }
+    if (query.trim().isNotEmpty) {
+      params['search'] = query.trim();
+    }
+    final uri = Uri.https('gutendex.com', '/books/', params);
+    final resp = await _client
+        .get(uri, headers: const {'Accept': 'application/json'})
+        .timeout(const Duration(seconds: 12));
+    return _parseGutendexResponse(resp, limit: limit);
+  }
+
   /// Searches Project Gutenberg via the official public Gutendex JSON API.
   Future<List<SearchNovelResult>> searchGutendex(String query) async {
     final uri = Uri.https('gutendex.com', '/books/', {'search': query});
     final resp = await _client
         .get(uri, headers: const {'Accept': 'application/json'})
         .timeout(const Duration(seconds: 9));
+    return _parseGutendexResponse(resp, limit: 8);
+  }
+
+  List<SearchNovelResult> _parseGutendexResponse(
+    http.Response resp, {
+    required int limit,
+  }) {
     if (resp.statusCode != 200) {
       throw Exception('HTTP ${resp.statusCode}');
     }
@@ -151,7 +179,7 @@ class NovelSearchService {
         as Map<String, dynamic>;
     final items = (data['results'] as List<dynamic>? ?? []);
     final out = <SearchNovelResult>[];
-    for (final raw in items.take(8)) {
+    for (final raw in items.take(limit)) {
       if (raw is! Map<String, dynamic>) continue;
       final id = raw['id'];
       final title = (raw['title'] as String? ?? '').trim();

@@ -1489,5 +1489,42 @@ No stars broke through.
       expect(updated.chapters.every((c) => c.isDownloaded && c.paragraphs.isNotEmpty), isTrue);
       controller.dispose();
     });
+
+    test('browseGutendex filters by language and query and returns popular classics with EPUB URLs', () async {
+      Uri? captured;
+      final mockClient = MockClient((req) async {
+        captured = req.url;
+        return http.Response(
+          jsonEncode({
+            'results': [
+              {
+                'id': 1342,
+                'title': 'Pride and Prejudice',
+                'authors': [
+                  {'name': 'Austen, Jane'}
+                ],
+                'languages': ['en'],
+                'formats': {
+                  'application/epub+zip': 'https://www.gutenberg.org/ebooks/1342.epub.images',
+                  'image/jpeg': 'https://www.gutenberg.org/cache/epub/1342/pg1342.cover.medium.jpg',
+                },
+                'summaries': ['Classic romance in Regency England.'],
+              },
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+
+      final service = NovelSearchService(client: mockClient);
+      final items = await service.browseGutendex(language: 'en', query: 'Pride');
+      expect(captured?.host, 'gutendex.com');
+      expect(captured?.queryParameters['languages'], 'en');
+      expect(captured?.queryParameters['search'], 'Pride');
+      expect(items.single.title, 'Pride and Prejudice');
+      expect(items.single.epubUrl, contains('1342.epub'));
+      expect(items.single.coverUrl, contains('cover.medium.jpg'));
+    });
   });
 }

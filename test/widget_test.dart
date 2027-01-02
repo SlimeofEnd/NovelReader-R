@@ -69,9 +69,17 @@ void main() {
     expect(find.text('YOUR SHELF'), findsOneWidget);
     expect(find.text('The Clockwork Meridian'), findsWidgets);
 
-    // Filter to Web novels via the 3-icon segmented switcher pill
+    // Filter to Web novels via the compact expandable scope switcher pill
+    expect(find.byTooltip('Shelf scope: All (tap to expand)'), findsOneWidget);
+    expect(find.byTooltip('Web novels'), findsNothing);
+    await tester.tap(find.byTooltip('Shelf scope: All (tap to expand)'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Web novels'));
     await tester.pumpAndSettle();
+    expect(
+      find.byTooltip('Shelf scope: Web novels (tap to expand)'),
+      findsOneWidget,
+    );
     expect(find.text('The Clockwork Meridian'), findsWidgets);
 
     // Tap hero card -> opens ReaderScreen directly for the newly imported novel

@@ -263,4 +263,24 @@ User pasted the official Play Store description and asked to compare it against 
 - **Bug fixes caught during Phase 19 integration:** Replaced non-existent `c.currentStreak` with `GamificationService.currentStreak(c.activity)` in `library_screen.dart`, guarded `NativeTtsBridge.speak().then` simulation fallback by `novelId` & `chapterIndex`, and fixed `AppBackup(exportedAt: ...)` in `services_test.dart`.
 - **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings; 1 pre-existing `prefer_initializing_formals` info in `sync_service.dart` kept to preserve named `client` API), `flutter test` (**37/37 passed**), `flutter build web --release` (succeeded in 70.4s; note upstream `flutter_tts 4.2.5`'s `flutter_tts_web.dart` emits 3 WASM dry-run JS interop warnings, while the standard JS Web release bundle runs cleanly), and mobile browser QA (`412×880`, host-verified `final_step_30.png`, zero console errors/overflows/Pro labels across `Daily check-in reward`, `Discover → POPULAR GENRES`, and `Settings → Cross-device sync`).
 
+---
+
+## Phase 20 — Expandable Scope Switcher Pill & In-App Free Classics / Public-Domain Libraries (2027-01-02)
+
+User supplied 10 comparison screenshots (`ky3wj6.jpg`–`qwmbcv.jpg`) pointing out two UX gaps:
+1. Library's shelf scope switcher showed 3 icons permanently instead of 1 compact icon + chevron pill that elongates on tap (`t5zmum.jpg`).
+2. `Public-domain libraries` / `Free classics` only copied links or showed an info dialog instead of opening the native Project Gutenberg catalog (`qnxker.jpg`) and opening the other 5 libraries directly inside the in-app browser (`qxgmz4.jpg`–`oaouem.jpg`).
+
+### Changes Implemented
+1. **Compact expandable scope switcher pill ([library_screen.dart](../lib/ui/screens/library_screen.dart)):**
+   - Replaced the always-expanded 3-icon switcher with `_buildScopeSwitcherPill` using `AnimatedSize`: collapsed by default to `[active icon + unfold_more_rounded]` left of the hairline divider; tapping smoothly elongates into `All`, `Web novels`, and `Books` options; picking any option selects it and collapses back.
+2. **Native `Free classics` catalog ([novel_search_service.dart](../lib/services/novel_search_service.dart), [free_classics_screen.dart](../lib/ui/screens/free_classics_screen.dart)):**
+   - Extracted shared `_parseGutendexResponse` and added `NovelSearchService.browseGutendex({query, language, limit})` returning popular Project Gutenberg books with covers, authors, and direct EPUB URLs.
+   - Built `FreeClassicsScreen` with `PillAppBar`, debounced `Title or author` search, 7 language filter pills (`English`, `Français`, `Deutsch`, `Español`, `Italiano`, `Português`, `日本語`), `MOST POPULAR`/`SEARCH RESULTS` list with book cover thumbnails (and monogram fallback), 1-tap EPUB download via `AppController.importEpubFromUrl` (spinner → checkmark + `Open` snackbar), and clean retry/`Open website` fallback on offline/CORS errors.
+3. **Open all public-domain libraries in-app ([public_domain_sheet.dart](../lib/ui/widgets/public_domain_sheet.dart), [import_sheet.dart](../lib/ui/widgets/import_sheet.dart)):**
+   - Updated `showPublicDomainLibrariesSheet` (wrapped cleanly in `Material`) to accept `AppController`: tapping **Project Gutenberg** opens `FreeClassicsScreen`; tapping **Standard Ebooks**, **Internet Archive**, **ManyBooks**, **Global Grey**, or **Public Domain Library** opens `InAppBrowserScreen` directly inside the app. Kept a secondary copy-link icon button on each card.
+   - Wired the **Free classics** row inside `import_sheet.dart`'s `Book or file` step straight to `FreeClassicsScreen`.
+- **Verification:** `flutter analyze --no-fatal-infos` (0 errors, 0 warnings), `flutter test` (**38/38 passed**, incl. updated expand→select→collapse scope pill assertions in `widget_test.dart` and new `browseGutendex` unit test in `services_test.dart`), `flutter build web --release` (`72.1s`), and mobile browser QA (`412×880`, host-verified `final_step_20.png`, zero console errors or `RenderFlex` overflows across collapsed/expanded/re-collapsed scope pill, 6-card `Public-domain libraries` sheet, and `Free classics` screen). (Note: the sandboxed Chromium network timed out reaching `gutendex.com`, confirming the clean retry + `Open website` fallback state.)
+
+
 

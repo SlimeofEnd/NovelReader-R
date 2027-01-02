@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../models/settings.dart';
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
+import '../screens/free_classics_screen.dart';
 import '../screens/in_app_browser_screen.dart';
 import '../screens/reader_screen.dart';
 import 'public_domain_sheet.dart';
@@ -640,11 +641,17 @@ class _AddImportCardDialogState extends State<_AddImportCardDialog> {
             palette,
             icon: Icons.menu_book_outlined,
             title: 'Free classics',
-            subtitle: 'Search Project Gutenberg (adapter ready)',
-            onTap: () => _showCatalogInfo(
-              'Project Gutenberg Catalog',
-              'Registered in the Adapter Hub. Import downloaded Gutenberg EPUB/TXT files immediately with zero network dependency.',
-            ),
+            subtitle: 'Browse & download Project Gutenberg EPUBs',
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.of(widget.outerContext).push(
+                MaterialPageRoute(
+                  builder: (_) => FreeClassicsScreen(
+                    controller: widget.controller,
+                  ),
+                ),
+              );
+            },
           ),
           _actionRow(
             palette,
@@ -670,10 +677,14 @@ class _AddImportCardDialogState extends State<_AddImportCardDialog> {
             palette,
             icon: Icons.local_library_outlined,
             title: 'Public domain libraries',
-            subtitle: 'Curated free-EPUB sources',
+            subtitle: 'Browse & download free EPUBs in-app',
             onTap: () {
               Navigator.pop(context);
-              showPublicDomainLibrariesSheet(widget.outerContext, palette);
+              showPublicDomainLibrariesSheet(
+                widget.outerContext,
+                widget.controller,
+                palette,
+              );
             },
           ),
           const SizedBox(height: 10),
